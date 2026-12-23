@@ -148,6 +148,8 @@ const playerWake = [];
 const bankDetails = [];
 const currents = [];
 const whirlpools = [];
+const waterfalls = [];
+const blockedRoutes = [];
 const obstacles = [];
 const gates = [];
 const powerups = [];
@@ -159,6 +161,8 @@ let lightningFlash = 0;
 let lightningTimer = 3.5;
 let currentSpawnTimer = 1.5;
 let whirlpoolSpawnTimer = 5.5;
+let waterfallSpawnTimer = 7.5;
+let blockedSpawnTimer = 6.5;
 let obstacleSpawnTimer = 1.1;
 let gateSpawnTimer = 2.6;
 let powerupSpawnTimer = 4.2;
@@ -506,6 +510,8 @@ function resetPlayer() {
   playerWake.length = 0;
   currents.length = 0;
   whirlpools.length = 0;
+  waterfalls.length = 0;
+  blockedRoutes.length = 0;
   obstacles.length = 0;
   gates.length = 0;
   powerups.length = 0;
@@ -514,6 +520,8 @@ function resetPlayer() {
   pickupRings.length = 0;
   currentSpawnTimer = 1.4;
   whirlpoolSpawnTimer = 4.5;
+  waterfallSpawnTimer = 7.0;
+  blockedSpawnTimer = 6.0;
   obstacleSpawnTimer = 1.2;
   gateSpawnTimer = 2.4;
   powerupSpawnTimer = 4.2;
@@ -716,6 +724,67 @@ function updatePlaying(dt) {
     }
 
     if (wp.y > height + wp.radius + 40) whirlpools.splice(i, 1);
+  }
+
+  // Waterfall drop sections (high-speed white-water surge)
+  waterfallSpawnTimer -= dt;
+  if (waterfallSpawnTimer <= 0) {
+    waterfalls.push({ y: -150, h: 115 + Math.random() * 45 });
+    waterfallSpawnTimer = settings.difficulty === "hard" ? 8.5 + Math.random() * 4 : 11 + Math.random() * 5;
+  }
+  for (let i = waterfalls.length - 1; i >= 0; i--) {
+    const wf = waterfalls[i];
+    wf.y += player.speed * 0.95 * dt;
+    if (player.y > wf.y && player.y < wf.y + wf.h) {
+      currentBoost += 140;
+      activeCurrentLabel = "WATERFALL DROP! ▼";
+    }
+    if (wf.y > height + 100) waterfalls.splice(i, 1);
+  }
+
+  // Temporary blocked routes (blocks left or right side of river briefly)
+  if (settings.difficulty !== "easy") {
+    blockedSpawnTimer -= dt;
+    if (blockedSpawnTimer <= 0) {
+      blockedRoutes.push({
+        y: -80,
+        side: Math.random() < 0.5 ? "left" : "right",
+        timeLeft: 4.0 + Math.random() * 1.8,
+        hit: false,
+      });
+      blockedSpawnTimer = settings.difficulty === "hard" ? 6.5 + Math.random() * 3 : 9 + Math.random() * 3;
+    }
+  }
+  for (let i = blockedRoutes.length - 1; i >= 0; i--) {
+    const br = blockedRoutes[i];
+    br.y += player.speed * 0.88 * dt;
+    br.timeLeft -= dt;
+    if (br.timeLeft <= 0 || br.y > height + 90) {
+      blockedRoutes.splice(i, 1);
+      continue;
+    }
+    if (!br.hit && hitCooldown <= 0 && Math.abs(player.y - br.y) < 26) {
+      const r = getRiverAtY(br.y);
+      const mid = (r.left + r.right) / 2;
+      const inBlocked = br.side === "left" ? player.x < mid : player.x > mid;
+      if (inBlocked) {
+        br.hit = true;
+        if (hasShield) {
+          hasShield = false;
+          hitCooldown = 0.8;
+          spawnPickupEffect(player.x, player.y, "#38bdf8");
+          floatingTexts.push({ x: player.x, y: player.y - 46, text: "SHIELD SAVED!", color: "#7dd3fc", life: 1 });
+        } else {
+          hullHealth = Math.max(0, hullHealth - 1);
+          hitCooldown = 1.25;
+          screenShake = 10;
+          player.speed = Math.max(player.minSpeed, player.speed * 0.55);
+          spawnHitSplash(player.x, br.y);
+          floatingTexts.push({ x: player.x, y: player.y - 46, text: "BLOCKED ROUTE!", color: "#ff8fa3", life: 1 });
+          if (hullHealth <= 0) gameState = "gameover";
+        }
+      }
+    }
   }
 
   player.speed += (targetSpeed + currentBoost - player.speed) * Math.min(1, dt * 6);
@@ -1446,6 +1515,68 @@ function drawRiver() {
       ctx.ellipse(x - 2, item.y - 2, item.r * 0.55, item.r * 0.38, 0.4, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+}
+
+function drawWaterfallsAndBlocks() {
+  // Waterfall sections
+  for (const wf of waterfalls) {
+    const r = getRiverAtY(wf.y);
+    ctx.save();
+    const g = ctx.createLinearGradient(0, wf.y, 0, wf.y + wf.h);
+    g.addColorStop(0, "rgba(224, 247, 255, 0.72)");
+    g.addColorStop(0.2, "rgba(186, 236, 255, 0.35)");
+    g.addColorStop(0.85, "rgba(224, 247, 255, 0.18)");
+    g.addColorStop(1, "rgba(255, 255, 255, 0.78)");
+    ctx.fillStyle = g;
+    ctx.fillRect(r.left, wf.y, r.right - r.left, wf.h);
+
+    // Falling white-water streaks
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.58)";
+    ctx.lineWidth = 3;
+    for (let x = r.left + 16; x < r.right - 12; x += 28) {
+      const shift = (elapsed * 180 + x * 3) % wf.h;
+      ctx.beginPath();
+      ctx.moveTo(x, wf.y + shift * 0.4);
+      ctx.lineTo(x, wf.y + Math.min(wf.h, shift * 0.4 + 38));
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "rgba(5, 29, 51, 0.65)";
+    ctx.beginPath();
+    ctx.roundRect((r.left + r.right) / 2 - 52, wf.y + 8, 104, 18, 9);
+    ctx.fill();
+    ctx.fillStyle = "#e0f7ff";
+    ctx.font = "bold 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("WATERFALL ▼", (r.left + r.right) / 2, wf.y + 17);
+    ctx.restore();
+  }
+
+  // Temporary blocked route barriers
+  for (const br of blockedRoutes) {
+    const r = getRiverAtY(br.y);
+    const mid = (r.left + r.right) / 2;
+    const x1 = br.side === "left" ? r.left : mid;
+    const x2 = br.side === "left" ? mid : r.right;
+    const w = Math.max(0, x2 - x1);
+
+    ctx.save();
+    ctx.fillStyle = "rgba(239, 71, 111, 0.82)";
+    ctx.fillRect(x1, br.y - 10, w, 20);
+    ctx.strokeStyle = "#fde047";
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([10, 8]);
+    ctx.strokeRect(x1, br.y - 10, w, 20);
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`BLOCKED (${br.timeLeft.toFixed(1)}s)`, x1 + w / 2, br.y);
+    ctx.restore();
   }
 }
 
@@ -2397,6 +2528,7 @@ function draw() {
       ctx.translate(sx, sy);
     }
     drawRiver();
+    drawWaterfallsAndBlocks();
     drawCurrents();
     drawWhirlpools();
     drawFinishLine();
