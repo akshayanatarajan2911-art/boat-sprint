@@ -43,6 +43,14 @@ const instructionsModal = document.getElementById("instructionsModal");
 const settingsModal = document.getElementById("settingsModal");
 const levelModal = document.getElementById("levelModal");
 const completeModal = document.getElementById("completeModal");
+const victoryModal = document.getElementById("victoryModal");
+const summaryEasyEl = document.getElementById("summaryEasy");
+const summaryMediumEl = document.getElementById("summaryMedium");
+const summaryHardEl = document.getElementById("summaryHard");
+const summaryRankEl = document.getElementById("summaryRank");
+const summaryTotalEl = document.getElementById("summaryTotal");
+const victoryMenuBtn = document.getElementById("victoryMenuBtn");
+const playAgainBtn = document.getElementById("playAgainBtn");
 const completeSubtitle = document.getElementById("completeSubtitle");
 const finalTimeEl = document.getElementById("finalTime");
 const finalGatesEl = document.getElementById("finalGates");
@@ -2195,6 +2203,21 @@ function finishLevel() {
     spawnFinishCelebration(player.x - 90, player.y - 40);
     spawnFinishCelebration(player.x + 90, player.y - 40);
     completeSubtitle.textContent = "CHAMPION! You conquered the Final Stormy Race!";
+
+    const easyBest = parseInt(localStorage.getItem("boatsprint_best_easy") || "0", 10);
+    const medBest = parseInt(localStorage.getItem("boatsprint_best_normal") || "0", 10);
+    const hardBest = parseInt(localStorage.getItem("boatsprint_best_hard") || "0", 10);
+    const combined = easyBest + medBest + hardBest;
+
+    if (victoryModal) {
+      if (summaryEasyEl) summaryEasyEl.textContent = easyBest.toLocaleString();
+      if (summaryMediumEl) summaryMediumEl.textContent = medBest.toLocaleString();
+      if (summaryHardEl) summaryHardEl.textContent = hardBest.toLocaleString();
+      if (summaryTotalEl) summaryTotalEl.textContent = combined.toLocaleString();
+      if (summaryRankEl) summaryRankEl.textContent = combined >= 4500 ? "S" : combined >= 3000 ? "A" : "B";
+      victoryModal.classList.remove("hidden");
+      return;
+    }
   }
   nextLevelBtn.textContent = idx < order.length - 1 ? "Next Level" : "Play Again";
 
@@ -3057,6 +3080,28 @@ function setupUI() {
     gameState = "playing";
     resetPlayer();
   });
+
+  if (victoryMenuBtn) {
+    victoryMenuBtn.addEventListener("click", () => {
+      victoryModal.classList.add("hidden");
+      gameState = "menu";
+      hud.classList.add("hidden");
+      homeScreen.classList.remove("hidden");
+    });
+  }
+
+  if (playAgainBtn) {
+    playAgainBtn.addEventListener("click", () => {
+      victoryModal.classList.add("hidden");
+      settings.difficulty = "easy";
+      if (difficultySelect) difficultySelect.value = "easy";
+      levelCards.forEach((card) => {
+        card.classList.toggle("selected", card.getAttribute("data-level") === "easy");
+      });
+      gameState = "playing";
+      resetPlayer();
+    });
+  }
 
   nextLevelBtn.addEventListener("click", () => {
     const order = ["easy", "normal", "hard"];

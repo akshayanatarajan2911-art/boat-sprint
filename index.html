@@ -268,6 +268,43 @@
     </div>
   </div>
 
+  <!-- Champion Winning Screen Modal (after completing all 3 levels) -->
+  <div id="victoryModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="victoryTitle">
+    <div class="modal-card">
+      <div style="font-size: 2.6rem; margin-bottom: 0.25rem;">🏆</div>
+      <h2 id="victoryTitle">Boat Sprint Champion!</h2>
+      <p class="section-desc" style="text-align: center;">You conquered Calm River, Wide River, and Stormy River!</p>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <span class="stat-label">Easy Best</span>
+          <span id="summaryEasy" class="stat-value">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Medium Best</span>
+          <span id="summaryMedium" class="stat-value">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Hard Best</span>
+          <span id="summaryHard" class="stat-value">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Overall Rank</span>
+          <span id="summaryRank" class="stat-value stat-gold">S</span>
+        </div>
+        <div class="stat-box stat-box-wide">
+          <span class="stat-label">Total Best Score</span>
+          <span id="summaryTotal" class="stat-value stat-gold">0</span>
+        </div>
+      </div>
+
+      <div class="level-actions">
+        <button id="victoryMenuBtn" class="btn btn-secondary" type="button">Menu</button>
+        <button id="playAgainBtn" class="btn btn-primary" type="button">Play Again</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Minimal Playing HUD -->
   <div id="hud" class="hud hidden">
     <button id="menuBtn" class="btn btn-small" type="button">Menu</button>
