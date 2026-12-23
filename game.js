@@ -42,6 +42,8 @@ const completeSubtitle = document.getElementById("completeSubtitle");
 const finalTimeEl = document.getElementById("finalTime");
 const finalGatesEl = document.getElementById("finalGates");
 const finalScoreEl = document.getElementById("finalScore");
+const finalBonusesEl = document.getElementById("finalBonuses");
+const finalBestScoreEl = document.getElementById("finalBestScore");
 const finalRankEl = document.getElementById("finalRank");
 const finalStarsEl = document.getElementById("finalStars");
 const restartBtn = document.getElementById("restartBtn");
@@ -334,6 +336,7 @@ let slowmoTimer = 0;
 let boostCharges = 3;
 let hasShield = false;
 let gatesPassed = 0;
+let bonusesCollected = 0;
 let score = 0;
 let levelTime = 0;
 let timeRemaining = 55;
@@ -698,6 +701,7 @@ function resetPlayer() {
   boostCharges = 3;
   hasShield = false;
   gatesPassed = 0;
+  bonusesCollected = 0;
   score = 0;
   levelTime = 0;
   timeRemaining = currentLevel.timeLimit || 60;
@@ -1338,6 +1342,7 @@ function updatePlaying(dt) {
         floatingTexts.push({ x: p.x, y: p.y - 24, text: "SLOWDOWN!", color: "#c4b5fd", life: 1 });
       } else {
         score += 250;
+        bonusesCollected += 1;
         spawnPickupEffect(p.x, p.y, "#ffd166");
         floatingTexts.push({ x: p.x, y: p.y - 24, text: "+250 BONUS!", color: "#ffe08a", life: 1 });
       }
@@ -2153,8 +2158,21 @@ function finishLevel() {
   finalTimeEl.textContent = formatTime(levelTime);
   finalGatesEl.textContent = `${gatesPassed} / ${currentLevel.targetGates}`;
   finalScoreEl.textContent = totalScore.toLocaleString();
+  if (finalBonusesEl) finalBonusesEl.textContent = String(bonusesCollected);
   if (finalRankEl) finalRankEl.textContent = rank;
   if (finalStarsEl) finalStarsEl.textContent = stars;
+
+  // Save and display best score per level using localStorage
+  const bestKey = `boatsprint_best_${settings.difficulty}`;
+  const prevBest = parseInt(localStorage.getItem(bestKey) || "0", 10);
+  const newBest = Math.max(prevBest, totalScore);
+  localStorage.setItem(bestKey, String(newBest));
+  if (finalBestScoreEl) {
+    finalBestScoreEl.textContent =
+      totalScore > prevBest && prevBest > 0
+        ? `${newBest.toLocaleString()} ★`
+        : newBest.toLocaleString();
+  }
 
   const order = ["easy", "normal", "hard"];
   const idx = order.indexOf(settings.difficulty);
@@ -2792,7 +2810,7 @@ function drawPlayingHUD() {
   // Hull health indicator below menu button
   ctx.fillStyle = "rgba(5, 29, 51, 0.6)";
   ctx.beginPath();
-  ctx.roundRect(20, 62, 126, 32, 10);
+  ctx.roundRect(20, 62, 162, 66, 10);
   ctx.fill();
   ctx.strokeStyle = "rgba(186, 230, 253, 0.35)";
   ctx.lineWidth = 1;
@@ -2806,6 +2824,13 @@ function drawPlayingHUD() {
     ctx.arc(84 + i * 20, 78, 6.5, 0, Math.PI * 2);
     ctx.fill();
   }
+  // Live score & collected bonuses
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "bold 12px system-ui, sans-serif";
+  ctx.fillText(`SCORE: ${score.toLocaleString()}`, 32, 102);
+  ctx.fillStyle = "#bae6fd";
+  ctx.font = "600 11px system-ui, sans-serif";
+  ctx.fillText(`BONUSES: ${bonusesCollected} ★`, 32, 118);
   ctx.restore();
 
   if (gameState === "paused") {
