@@ -170,6 +170,34 @@
     </div>
   </div>
 
+  <!-- Level Complete Modal -->
+  <div id="completeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="completeTitle">
+    <div class="modal-card">
+      <h2 id="completeTitle">Level Complete!</h2>
+      <p id="completeSubtitle" class="section-desc" style="text-align: center;">You crossed the finish line!</p>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <span class="stat-label">Time</span>
+          <span id="finalTime" class="stat-value">0:00.0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Gates</span>
+          <span id="finalGates" class="stat-value">0 / 5</span>
+        </div>
+        <div class="stat-box stat-box-wide">
+          <span class="stat-label">Final Score</span>
+          <span id="finalScore" class="stat-value stat-gold">0</span>
+        </div>
+      </div>
+
+      <div class="level-actions">
+        <button id="restartBtn" class="btn btn-secondary" type="button">Restart</button>
+        <button id="nextLevelBtn" class="btn btn-primary" type="button">Next Level</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Minimal Playing HUD -->
   <div id="hud" class="hud hidden">
     <button id="menuBtn" class="btn btn-small" type="button">Menu</button>

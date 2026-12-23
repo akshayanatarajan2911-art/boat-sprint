@@ -11,6 +11,13 @@ const menuBtn = document.getElementById("menuBtn");
 const instructionsModal = document.getElementById("instructionsModal");
 const settingsModal = document.getElementById("settingsModal");
 const levelModal = document.getElementById("levelModal");
+const completeModal = document.getElementById("completeModal");
+const completeSubtitle = document.getElementById("completeSubtitle");
+const finalTimeEl = document.getElementById("finalTime");
+const finalGatesEl = document.getElementById("finalGates");
+const finalScoreEl = document.getElementById("finalScore");
+const restartBtn = document.getElementById("restartBtn");
+const nextLevelBtn = document.getElementById("nextLevelBtn");
 const startLevelBtn = document.getElementById("startLevelBtn");
 const levelCards = document.querySelectorAll(".level-card");
 const closeModalButtons = document.querySelectorAll(".close-modal");
@@ -124,6 +131,8 @@ let obstacleSpawnTimer = 1.1;
 let gateSpawnTimer = 2.6;
 let gatesPassed = 0;
 let score = 0;
+let levelTime = 0;
+let finishLineY = null;
 let activeCurrentLabel = "";
 let hullHealth = 3;
 let maxHullHealth = 3;
@@ -345,10 +354,13 @@ function resetPlayer() {
   gateSpawnTimer = 2.4;
   gatesPassed = 0;
   score = 0;
+  levelTime = 0;
+  finishLineY = null;
   activeCurrentLabel = "";
   hullHealth = maxHullHealth;
   hitCooldown = 0;
   screenShake = 0;
+  completeModal.classList.add("hidden");
   createRiverEffects();
 }
 
@@ -482,6 +494,20 @@ function updatePlaying(dt) {
   player.speed += (targetSpeed + currentBoost - player.speed) * Math.min(1, dt * 6);
   player.waterScroll += player.speed * dt;
   distanceTraveled += (player.speed * dt) / 14;
+  levelTime += dt;
+
+  // Spawn finish line once target distance is reached
+  if (finishLineY === null && distanceTraveled >= currentLevel.targetDistance) {
+    finishLineY = -90;
+  }
+
+  if (finishLineY !== null) {
+    finishLineY += player.speed * dt;
+    if (finishLineY >= player.y - 10) {
+      finishLevel();
+      return;
+    }
+  }
 
   // Horizontal steering + current push
   const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -1212,6 +1238,57 @@ function drawObstacles() {
   }
 }
 
+function formatTime(seconds) {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  const tenths = Math.floor((seconds * 10) % 10);
+  return `${mins}:${secs.toString().padStart(2, "0")}.${tenths}`;
+}
+
+function finishLevel() {
+  gameState = "complete";
+  const hullBonus = hullHealth * 150;
+  const timeBonus = Math.max(0, Math.round(300 - levelTime * 4));
+  const totalScore = Math.round(score + currentLevel.targetDistance + hullBonus + timeBonus);
+
+  completeSubtitle.textContent = `${currentLevel.name} cleared!`;
+  finalTimeEl.textContent = formatTime(levelTime);
+  finalGatesEl.textContent = `${gatesPassed} / ${currentLevel.targetGates}`;
+  finalScoreEl.textContent = totalScore.toLocaleString();
+
+  const order = ["easy", "normal", "hard"];
+  const idx = order.indexOf(settings.difficulty);
+  nextLevelBtn.textContent = idx < order.length - 1 ? "Next Level" : "Play Again";
+
+  completeModal.classList.remove("hidden");
+}
+
+function drawFinishLine() {
+  if (finishLineY === null) return;
+  const r = getRiverAtY(finishLineY);
+  const widthSpan = r.right - r.left;
+  const cols = Math.max(10, Math.floor(widthSpan / 24));
+  const cellW = widthSpan / cols;
+  const rows = 2;
+  const cellH = 14;
+
+  ctx.save();
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      ctx.fillStyle = (row + col) % 2 === 0 ? "#ffffff" : "#0f172a";
+      ctx.fillRect(r.left + col * cellW, finishLineY - cellH + row * cellH, cellW, cellH);
+    }
+  }
+
+  // Gold finish banner label
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "900 18px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillText("FINISH", (r.left + r.right) / 2, finishLineY - cellH - 6);
+  ctx.restore();
+}
+
 function drawGates() {
   for (const g of gates) {
     const r = getRiverAtY(g.y);
@@ -1593,6 +1670,7 @@ function draw() {
     }
     drawRiver();
     drawCurrents();
+    drawFinishLine();
     drawGates();
     drawObstacles();
     drawPlayerWake();
@@ -1674,8 +1752,27 @@ function setupUI() {
 
   menuBtn.addEventListener("click", () => {
     gameState = "menu";
+    completeModal.classList.add("hidden");
     hud.classList.add("hidden");
     homeScreen.classList.remove("hidden");
+  });
+
+  restartBtn.addEventListener("click", () => {
+    gameState = "playing";
+    resetPlayer();
+  });
+
+  nextLevelBtn.addEventListener("click", () => {
+    const order = ["easy", "normal", "hard"];
+    const idx = order.indexOf(settings.difficulty);
+    const next = order[(idx + 1) % order.length];
+    settings.difficulty = next;
+    if (difficultySelect) difficultySelect.value = next;
+    levelCards.forEach((card) => {
+      card.classList.toggle("selected", card.getAttribute("data-level") === next);
+    });
+    gameState = "playing";
+    resetPlayer();
   });
 
   instructionsBtn.addEventListener("click", () => {
