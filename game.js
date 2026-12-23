@@ -3149,6 +3149,33 @@ function init() {
   window.addEventListener("resize", resizeCanvas);
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
+
+  // Mobile touch steering (touch left/right side of screen to steer)
+  canvas.addEventListener(
+    "touchstart",
+    (e) => {
+      if (gameState !== "playing") return;
+      const touchX = e.touches[0].clientX;
+      keys.left = touchX < width / 2;
+      keys.right = touchX >= width / 2;
+    },
+    { passive: true }
+  );
+  canvas.addEventListener(
+    "touchmove",
+    (e) => {
+      if (gameState !== "playing") return;
+      const touchX = e.touches[0].clientX;
+      keys.left = touchX < width / 2;
+      keys.right = touchX >= width / 2;
+    },
+    { passive: true }
+  );
+  canvas.addEventListener("touchend", () => {
+    keys.left = false;
+    keys.right = false;
+  });
+
   setupUI();
   lastTime = performance.now();
   requestAnimationFrame(gameLoop);
