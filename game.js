@@ -18,24 +18,66 @@ let width = 0;
 let height = 0;
 let lastTime = 0;
 let elapsed = 0;
-let gameState = "menu"; // "menu" | "playing"
+let gameState = "menu"; // "menu" | "playing" | "paused"
 
 const settings = {
   sound: true,
   difficulty: "normal",
 };
 
+// Keyboard state
+const keys = {
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+  boost: false,
+};
+
 // Home screen animated boat state
-const boat = {
+const menuBoat = {
   x: -140,
   y: 0,
   speed: 145,
   angle: 0,
 };
 
-// Ambient water sparkles & wake particles
+// Player boat state (top-down river view)
+const player = {
+  x: 0,
+  y: 0,
+  vx: 0,
+  speed: 260,
+  baseSpeed: 260,
+  minSpeed: 140,
+  maxSpeed: 420,
+  boostBonus: 200,
+  boostEnergy: 100,
+  isBoosting: false,
+  tilt: 0, // visual yaw/bank angle
+  width: 44,
+  height: 92,
+  waterScroll: 0,
+};
+
+// Ambient water sparkles & menu wake
 const sparkles = [];
-const wakeParticles = [];
+const menuWake = [];
+
+// Playing state water effects
+const flowLines = [];
+const ripples = [];
+const playerWake = [];
+const bankDetails = [];
+
+function getRiverBounds() {
+  const bankWidth = Math.max(44, Math.min(130, width * 0.1));
+  return {
+    left: bankWidth,
+    right: width - bankWidth,
+    bankWidth,
+  };
+}
 
 function createSparkles() {
   sparkles.length = 0;
@@ -51,6 +93,57 @@ function createSparkles() {
   }
 }
 
+function createRiverEffects() {
+  flowLines.length = 0;
+  ripples.length = 0;
+  bankDetails.length = 0;
+
+  const bounds = getRiverBounds();
+  const riverW = Math.max(200, bounds.right - bounds.left);
+
+  for (let i = 0; i < 42; i++) {
+    flowLines.push({
+      x: bounds.left + Math.random() * riverW,
+      y: Math.random() * height,
+      len: 28 + Math.random() * 64,
+      alpha: 0.08 + Math.random() * 0.16,
+      speedScale: 0.7 + Math.random() * 0.6,
+    });
+  }
+
+  for (let i = 0; i < 18; i++) {
+    ripples.push({
+      x: bounds.left + 20 + Math.random() * Math.max(40, riverW - 40),
+      y: Math.random() * height,
+      rx: 10 + Math.random() * 22,
+      alpha: 0.12 + Math.random() * 0.16,
+    });
+  }
+
+  for (let i = 0; i < 28; i++) {
+    bankDetails.push({
+      side: i % 2 === 0 ? "left" : "right",
+      offset: 12 + Math.random() * Math.max(16, bounds.bankWidth - 28),
+      y: Math.random() * height,
+      r: 8 + Math.random() * 14,
+      kind: Math.random() < 0.7 ? "bush" : "rock",
+    });
+  }
+}
+
+function resetPlayer() {
+  const bounds = getRiverBounds();
+  player.x = (bounds.left + bounds.right) / 2;
+  player.y = height * 0.74;
+  player.vx = 0;
+  player.speed = player.baseSpeed;
+  player.boostEnergy = 100;
+  player.isBoosting = false;
+  player.tilt = 0;
+  playerWake.length = 0;
+  createRiverEffects();
+}
+
 function resizeCanvas() {
   const dpr = window.devicePixelRatio || 1;
   width = window.innerWidth;
@@ -63,15 +156,23 @@ function resizeCanvas() {
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   createSparkles();
+  createRiverEffects();
+
+  // Keep player inside river after resize
+  const bounds = getRiverBounds();
+  if (player.x === 0) {
+    player.x = (bounds.left + bounds.right) / 2;
+  } else {
+    player.x = Math.max(bounds.left + 32, Math.min(bounds.right - 32, player.x));
+  }
+  player.y = height * 0.74;
 }
 
 function getWaveY(x, baseY, amplitude, wavelength, speed, time) {
   return baseY + Math.sin(x / wavelength + time * speed) * amplitude;
 }
 
-function update(dt) {
-  elapsed += dt;
-
+function updateMenu(dt) {
   // Update sparkles drifting left
   for (const s of sparkles) {
     s.x -= s.speed * dt;
@@ -83,22 +184,21 @@ function update(dt) {
 
   // Update home screen boat gliding across the middle wave
   const baseY = height * 0.56;
-  boat.x += boat.speed * dt;
-  if (boat.x > width + 160) {
-    boat.x = -160;
-    wakeParticles.length = 0;
+  menuBoat.x += menuBoat.speed * dt;
+  if (menuBoat.x > width + 160) {
+    menuBoat.x = -160;
+    menuWake.length = 0;
   }
 
-  const waveY = getWaveY(boat.x, baseY, 12, 135, 2.2, elapsed);
-  const aheadY = getWaveY(boat.x + 28, baseY, 12, 135, 2.2, elapsed);
-  boat.y = waveY - 12;
-  boat.angle = Math.atan2(aheadY - waveY, 28) * 0.85;
+  const waveY = getWaveY(menuBoat.x, baseY, 12, 135, 2.2, elapsed);
+  const aheadY = getWaveY(menuBoat.x + 28, baseY, 12, 135, 2.2, elapsed);
+  menuBoat.y = waveY - 12;
+  menuBoat.angle = Math.atan2(aheadY - waveY, 28) * 0.85;
 
-  // Spawn wake foam & droplets behind the boat
   if (Math.random() < 0.75) {
-    wakeParticles.push({
-      x: boat.x - 56,
-      y: boat.y + 18 + (Math.random() - 0.5) * 6,
+    menuWake.push({
+      x: menuBoat.x - 56,
+      y: menuBoat.y + 18 + (Math.random() - 0.5) * 6,
       vx: -40 - Math.random() * 55,
       vy: (Math.random() - 0.7) * 28,
       r: 3 + Math.random() * 5,
@@ -106,20 +206,128 @@ function update(dt) {
     });
   }
 
-  for (let i = wakeParticles.length - 1; i >= 0; i--) {
-    const p = wakeParticles[i];
+  for (let i = menuWake.length - 1; i >= 0; i--) {
+    const p = menuWake[i];
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.r += 9 * dt;
     p.life -= dt * 1.15;
-    if (p.life <= 0) {
-      wakeParticles.splice(i, 1);
-    }
+    if (p.life <= 0) menuWake.splice(i, 1);
   }
 }
 
+function updatePlaying(dt) {
+  const bounds = getRiverBounds();
+  const riverW = Math.max(200, bounds.right - bounds.left);
+
+  // Speed & boost handling
+  if (keys.boost && player.boostEnergy > 5) {
+    player.isBoosting = true;
+    player.boostEnergy = Math.max(0, player.boostEnergy - 38 * dt);
+  } else {
+    player.isBoosting = false;
+    player.boostEnergy = Math.min(100, player.boostEnergy + 16 * dt);
+  }
+
+  let targetSpeed = player.baseSpeed;
+  if (keys.up) targetSpeed = player.maxSpeed;
+  else if (keys.down) targetSpeed = player.minSpeed;
+  if (player.isBoosting) targetSpeed += player.boostBonus;
+
+  player.speed += (targetSpeed - player.speed) * Math.min(1, dt * 6);
+  player.waterScroll += player.speed * dt;
+
+  // Horizontal steering
+  const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  const maxLateral = 320 + (player.isBoosting ? 80 : 0);
+  const targetVx = steerInput * maxLateral;
+  player.vx += (targetVx - player.vx) * Math.min(1, dt * 10);
+  player.x += player.vx * dt;
+
+  // Keep player within river banks
+  const margin = player.width * 0.65;
+  if (player.x < bounds.left + margin) {
+    player.x = bounds.left + margin;
+    player.vx = 0;
+  } else if (player.x > bounds.right - margin) {
+    player.x = bounds.right - margin;
+    player.vx = 0;
+  }
+
+  // Smooth tilt angle based on horizontal velocity
+  const targetTilt = (player.vx / maxLateral) * 0.24;
+  player.tilt += (targetTilt - player.tilt) * Math.min(1, dt * 12);
+
+  // Scroll water flow lines
+  for (const line of flowLines) {
+    line.y += player.speed * line.speedScale * dt;
+    if (line.y - line.len > height) {
+      line.y = -line.len - Math.random() * 40;
+      line.x = bounds.left + Math.random() * riverW;
+    }
+  }
+
+  // Scroll water ripples
+  for (const rip of ripples) {
+    rip.y += player.speed * 0.65 * dt;
+    if (rip.y > height + 30) {
+      rip.y = -30 - Math.random() * 50;
+      rip.x = bounds.left + 20 + Math.random() * Math.max(40, riverW - 40);
+    }
+  }
+
+  // Scroll bank scenery
+  for (const item of bankDetails) {
+    item.y += player.speed * dt;
+    if (item.y > height + 30) {
+      item.y = -30 - Math.random() * 40;
+      item.offset = 12 + Math.random() * Math.max(16, bounds.bankWidth - 28);
+    }
+  }
+
+  // Spawn V-shaped foamy wake particles behind player boat
+  const cos = Math.cos(player.tilt);
+  const sin = Math.sin(player.tilt);
+  const sternX = player.x - sin * 40;
+  const sternY = player.y + cos * 40;
+
+  if (Math.random() < (player.isBoosting ? 1 : 0.85)) {
+    // Left and right wake trails
+    for (const side of [-1, 1]) {
+      playerWake.push({
+        x: sternX + side * 12 + (Math.random() - 0.5) * 4,
+        y: sternY + (Math.random() - 0.5) * 4,
+        vx: side * (36 + (player.isBoosting ? 24 : 0)) - player.vx * 0.12,
+        vy: player.speed * 0.45 + Math.random() * 35,
+        r: player.isBoosting ? 6 + Math.random() * 5 : 4 + Math.random() * 4,
+        life: 1,
+        boost: player.isBoosting,
+      });
+    }
+  }
+
+  for (let i = playerWake.length - 1; i >= 0; i--) {
+    const p = playerWake[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.r += 16 * dt;
+    p.life -= dt * 1.45;
+    if (p.life <= 0) playerWake.splice(i, 1);
+  }
+}
+
+function update(dt) {
+  elapsed += dt;
+  if (gameState === "menu") {
+    updateMenu(dt);
+  } else if (gameState === "playing") {
+    updatePlaying(dt);
+  }
+}
+
+/* ---------- MENU DRAWING ---------- */
+
 function drawWaterBackground() {
-  // Deep ocean gradient
   const skyOcean = ctx.createLinearGradient(0, 0, 0, height);
   skyOcean.addColorStop(0, "#0b5e94");
   skyOcean.addColorStop(0.32, "#0d7db8");
@@ -128,7 +336,6 @@ function drawWaterBackground() {
   ctx.fillStyle = skyOcean;
   ctx.fillRect(0, 0, width, height);
 
-  // Soft sunlit glow from top center
   const sunGlow = ctx.createRadialGradient(
     width * 0.5,
     height * 0.14,
@@ -143,7 +350,6 @@ function drawWaterBackground() {
   ctx.fillStyle = sunGlow;
   ctx.fillRect(0, 0, width, height);
 
-  // Shimmering sparkles on water
   for (const s of sparkles) {
     const alpha = 0.25 + 0.45 * Math.sin(elapsed * 2.5 + s.phase);
     ctx.fillStyle = `rgba(224, 247, 255, ${alpha.toFixed(2)})`;
@@ -178,8 +384,8 @@ function drawWaveLayer(baseY, amplitude, wavelength, speed, fillColor, foamColor
   }
 }
 
-function drawWake() {
-  for (const p of wakeParticles) {
+function drawMenuWake() {
+  for (const p of menuWake) {
     ctx.fillStyle = `rgba(230, 249, 255, ${(p.life * 0.55).toFixed(2)})`;
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
@@ -187,18 +393,16 @@ function drawWake() {
   }
 }
 
-function drawBoat(x, y, angle) {
+function drawMenuBoat(x, y, angle) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
 
-  // Hull shadow in water
   ctx.fillStyle = "rgba(2, 24, 46, 0.35)";
   ctx.beginPath();
   ctx.ellipse(0, 22, 62, 10, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Main hull
   ctx.fillStyle = "#f8fafc";
   ctx.beginPath();
   ctx.moveTo(-58, 4);
@@ -210,7 +414,6 @@ function drawBoat(x, y, angle) {
   ctx.closePath();
   ctx.fill();
 
-  // Racing stripe
   ctx.fillStyle = "#ef476f";
   ctx.beginPath();
   ctx.moveTo(-54, 9);
@@ -220,7 +423,6 @@ function drawBoat(x, y, angle) {
   ctx.closePath();
   ctx.fill();
 
-  // Cockpit cabin
   ctx.fillStyle = "#1d3557";
   ctx.beginPath();
   ctx.moveTo(-26, 4);
@@ -230,7 +432,6 @@ function drawBoat(x, y, angle) {
   ctx.closePath();
   ctx.fill();
 
-  // Windshield
   ctx.fillStyle = "#90e0ef";
   ctx.beginPath();
   ctx.moveTo(4, -14);
@@ -240,7 +441,6 @@ function drawBoat(x, y, angle) {
   ctx.closePath();
   ctx.fill();
 
-  // Gold flag / spoiler accent
   ctx.fillStyle = "#ffd166";
   ctx.beginPath();
   ctx.moveTo(-36, 4);
@@ -253,31 +453,313 @@ function drawBoat(x, y, angle) {
   ctx.restore();
 }
 
+/* ---------- PLAYING DRAWING (TOP-DOWN RIVER & PLAYER BOAT) ---------- */
+
+function drawRiver() {
+  const bounds = getRiverBounds();
+
+  // Deep-to-bright river gradient across the channel
+  const waterGrad = ctx.createLinearGradient(bounds.left, 0, bounds.right, 0);
+  waterGrad.addColorStop(0, "#0a5a87");
+  waterGrad.addColorStop(0.18, "#0f82b8");
+  waterGrad.addColorStop(0.5, "#1599ce");
+  waterGrad.addColorStop(0.82, "#0f82b8");
+  waterGrad.addColorStop(1, "#0a5a87");
+  ctx.fillStyle = waterGrad;
+  ctx.fillRect(bounds.left, 0, bounds.right - bounds.left, height);
+
+  // Moving subtle wave bands
+  const bandSpacing = 120;
+  const offsetY = player.waterScroll % bandSpacing;
+  ctx.strokeStyle = "rgba(186, 236, 255, 0.1)";
+  ctx.lineWidth = 3;
+  for (let y = offsetY - bandSpacing; y < height + bandSpacing; y += bandSpacing) {
+    ctx.beginPath();
+    for (let x = bounds.left; x <= bounds.right; x += 28) {
+      const wave = Math.sin((x - bounds.left) / 55 + elapsed * 2.4 + y * 0.02) * 8;
+      if (x === bounds.left) ctx.moveTo(x, y + wave);
+      else ctx.lineTo(x, y + wave);
+    }
+    ctx.stroke();
+  }
+
+  // Scrolling water flow streaks
+  ctx.lineCap = "round";
+  for (const line of flowLines) {
+    ctx.strokeStyle = `rgba(224, 247, 255, ${line.alpha.toFixed(2)})`;
+    ctx.lineWidth = player.isBoosting ? 2.6 : 1.8;
+    ctx.beginPath();
+    ctx.moveTo(line.x, line.y);
+    ctx.lineTo(line.x, line.y + line.len * (player.isBoosting ? 1.45 : 1));
+    ctx.stroke();
+  }
+
+  // Scrolling water ripples
+  for (const rip of ripples) {
+    ctx.strokeStyle = `rgba(224, 247, 255, ${rip.alpha.toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(rip.x, rip.y, rip.rx, rip.rx * 0.28, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Sandy shorelines & grassy river banks
+  ctx.fillStyle = "#d9c28a";
+  ctx.fillRect(0, 0, bounds.left, height);
+  ctx.fillRect(bounds.right, 0, bounds.bankWidth, height);
+
+  const grassOffset = 14;
+  ctx.fillStyle = "#2d7d46";
+  ctx.fillRect(0, 0, Math.max(0, bounds.left - grassOffset), height);
+  ctx.fillRect(bounds.right + grassOffset, 0, bounds.bankWidth, height);
+
+  // Shoreline foam edge
+  ctx.strokeStyle = "rgba(230, 249, 255, 0.5)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(bounds.left + 2, 0);
+  ctx.lineTo(bounds.left + 2, height);
+  ctx.moveTo(bounds.right - 2, 0);
+  ctx.lineTo(bounds.right - 2, height);
+  ctx.stroke();
+
+  // Scrolling bushes & rocks on banks
+  for (const item of bankDetails) {
+    const x =
+      item.side === "left"
+        ? bounds.left - grassOffset - item.offset
+        : bounds.right + grassOffset + item.offset;
+    if (item.kind === "bush") {
+      ctx.fillStyle = "#1f5f34";
+      ctx.beginPath();
+      ctx.arc(x, item.y, item.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#349454";
+      ctx.beginPath();
+      ctx.arc(x - item.r * 0.25, item.y - item.r * 0.25, item.r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = "#6b7280";
+      ctx.beginPath();
+      ctx.ellipse(x, item.y, item.r * 0.9, item.r * 0.65, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#9ca3af";
+      ctx.beginPath();
+      ctx.ellipse(x - 2, item.y - 2, item.r * 0.55, item.r * 0.38, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function drawPlayerWake() {
+  for (const p of playerWake) {
+    const color = p.boost
+      ? `rgba(125, 249, 255, ${(p.life * 0.6).toFixed(2)})`
+      : `rgba(235, 250, 255, ${(p.life * 0.55).toFixed(2)})`;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPlayerBoat() {
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.rotate(player.tilt);
+
+  // Subtle vertical bobbing on water
+  const bob = Math.sin(elapsed * 8) * 1.5;
+  ctx.translate(0, bob);
+
+  // Soft water shadow under hull
+  ctx.fillStyle = "rgba(3, 24, 46, 0.38)";
+  ctx.beginPath();
+  ctx.moveTo(0, -48);
+  ctx.quadraticCurveTo(28, -14, 24, 40);
+  ctx.lineTo(14, 50);
+  ctx.lineTo(-14, 50);
+  ctx.lineTo(-24, 40);
+  ctx.quadraticCurveTo(-28, -14, 0, -48);
+  ctx.fill();
+
+  // Boost jet glow
+  if (player.isBoosting) {
+    const jetLen = 24 + Math.random() * 14;
+    const jetGrad = ctx.createLinearGradient(0, 42, 0, 42 + jetLen);
+    jetGrad.addColorStop(0, "rgba(186, 255, 255, 0.95)");
+    jetGrad.addColorStop(0.5, "rgba(56, 189, 248, 0.7)");
+    jetGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+    ctx.fillStyle = jetGrad;
+    ctx.beginPath();
+    ctx.moveTo(-12, 42);
+    ctx.lineTo(0, 42 + jetLen);
+    ctx.lineTo(12, 42);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Outer sleek hull
+  ctx.fillStyle = "#f8fafc";
+  ctx.beginPath();
+  ctx.moveTo(0, -46);
+  ctx.quadraticCurveTo(24, -18, 21, 36);
+  ctx.lineTo(15, 44);
+  ctx.lineTo(-15, 44);
+  ctx.lineTo(-21, 36);
+  ctx.quadraticCurveTo(-24, -18, 0, -46);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Racing side stripes
+  ctx.fillStyle = "#ef476f";
+  ctx.beginPath();
+  ctx.moveTo(-4, -36);
+  ctx.quadraticCurveTo(-15, -14, -14, 34);
+  ctx.lineTo(-9, 34);
+  ctx.quadraticCurveTo(-10, -12, -2, -32);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(4, -36);
+  ctx.quadraticCurveTo(15, -14, 14, 34);
+  ctx.lineTo(9, 34);
+  ctx.quadraticCurveTo(10, -12, 2, -32);
+  ctx.closePath();
+  ctx.fill();
+
+  // Gold nose accent
+  ctx.fillStyle = "#ffd166";
+  ctx.beginPath();
+  ctx.moveTo(0, -44);
+  ctx.lineTo(6, -24);
+  ctx.lineTo(-6, -24);
+  ctx.closePath();
+  ctx.fill();
+
+  // Deck / cockpit recess
+  ctx.fillStyle = "#1d3557";
+  ctx.beginPath();
+  ctx.moveTo(0, -18);
+  ctx.quadraticCurveTo(14, -6, 13, 24);
+  ctx.lineTo(-13, 24);
+  ctx.quadraticCurveTo(-14, -6, 0, -18);
+  ctx.closePath();
+  ctx.fill();
+
+  // Wrap-around windshield
+  ctx.fillStyle = "#7dd3fc";
+  ctx.beginPath();
+  ctx.moveTo(0, -16);
+  ctx.quadraticCurveTo(12, -8, 12, 2);
+  ctx.lineTo(6, 0);
+  ctx.quadraticCurveTo(0, -8, -6, 0);
+  ctx.lineTo(-12, 2);
+  ctx.quadraticCurveTo(-12, -8, 0, -16);
+  ctx.closePath();
+  ctx.fill();
+
+  // Driver seat & shoulders
+  ctx.fillStyle = "#e2e8f0";
+  ctx.beginPath();
+  ctx.roundRect(-8, 6, 16, 14, 4);
+  ctx.fill();
+  ctx.fillStyle = "#ef476f"; // driver helmet
+  ctx.beginPath();
+  ctx.arc(0, 12, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#bae6fd"; // visor
+  ctx.beginPath();
+  ctx.arc(0, 9.5, 3.5, Math.PI, 0);
+  ctx.fill();
+
+  // Twin outboard motors
+  ctx.fillStyle = "#334155";
+  ctx.fillRect(-13, 38, 8, 10);
+  ctx.fillRect(5, 38, 8, 10);
+  ctx.fillStyle = "#94a3b8";
+  ctx.fillRect(-12, 40, 6, 3);
+  ctx.fillRect(6, 40, 6, 3);
+
+  ctx.restore();
+}
+
+function drawPlayingHUD() {
+  // Compact speed & boost gauge in top-right corner
+  const barW = 150;
+  const barH = 12;
+  const x = width - barW - 24;
+  const y = 26;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(5, 29, 51, 0.6)";
+  ctx.beginPath();
+  ctx.roundRect(x - 14, y - 14, barW + 28, 62, 12);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(186, 230, 253, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  const knots = Math.round(player.speed / 10);
+  ctx.fillStyle = "#e0f2fe";
+  ctx.font = "bold 13px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`SPEED: ${knots} KT`, x, y + 2);
+
+  // Boost energy bar
+  ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+  ctx.beginPath();
+  ctx.roundRect(x, y + 14, barW, barH, 6);
+  ctx.fill();
+
+  const pct = player.boostEnergy / 100;
+  const boostGrad = ctx.createLinearGradient(x, 0, x + barW, 0);
+  boostGrad.addColorStop(0, "#38bdf8");
+  boostGrad.addColorStop(1, "#ffd166");
+  ctx.fillStyle = boostGrad;
+  ctx.beginPath();
+  ctx.roundRect(x, y + 14, Math.max(0, barW * pct), barH, 6);
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(224, 242, 254, 0.85)";
+  ctx.font = "600 10px system-ui, sans-serif";
+  ctx.fillText("BOOST (SPACE)", x, y + 39);
+  ctx.restore();
+
+  if (gameState === "paused") {
+    ctx.fillStyle = "rgba(3, 22, 40, 0.52)";
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "#ffd166";
+    ctx.font = "900 44px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("PAUSED", width / 2, height / 2 - 12);
+    ctx.fillStyle = "#e0f2fe";
+    ctx.font = "600 16px system-ui, sans-serif";
+    ctx.fillText("Press P or Esc to resume", width / 2, height / 2 + 28);
+  }
+}
+
 function draw() {
   ctx.clearRect(0, 0, width, height);
 
-  drawWaterBackground();
-
-  // Back waves
-  drawWaveLayer(height * 0.48, 10, 170, 1.4, "rgba(11, 102, 154, 0.55)", "rgba(224, 247, 255, 0.25)");
-  drawWaveLayer(height * 0.56, 12, 135, 2.2, "rgba(9, 86, 135, 0.72)", "rgba(224, 247, 255, 0.4)");
-
-  // Animated boat & wake
   if (gameState === "menu") {
-    drawWake();
-    drawBoat(boat.x, boat.y, boat.angle);
-  }
-
-  // Foreground waves for depth
-  drawWaveLayer(height * 0.65, 14, 150, 2.8, "rgba(7, 62, 102, 0.86)", "rgba(224, 247, 255, 0.35)");
-  drawWaveLayer(height * 0.77, 16, 190, 3.2, "rgba(5, 42, 74, 0.92)", "rgba(186, 230, 253, 0.22)");
-
-  if (gameState === "playing") {
-    ctx.fillStyle = "#eef4ed";
-    ctx.font = "bold 28px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("Game Starting Soon...", width / 2, height * 0.42);
+    drawWaterBackground();
+    drawWaveLayer(height * 0.48, 10, 170, 1.4, "rgba(11, 102, 154, 0.55)", "rgba(224, 247, 255, 0.25)");
+    drawWaveLayer(height * 0.56, 12, 135, 2.2, "rgba(9, 86, 135, 0.72)", "rgba(224, 247, 255, 0.4)");
+    drawMenuWake();
+    drawMenuBoat(menuBoat.x, menuBoat.y, menuBoat.angle);
+    drawWaveLayer(height * 0.65, 14, 150, 2.8, "rgba(7, 62, 102, 0.86)", "rgba(224, 247, 255, 0.35)");
+    drawWaveLayer(height * 0.77, 16, 190, 3.2, "rgba(5, 42, 74, 0.92)", "rgba(186, 230, 253, 0.22)");
+  } else {
+    drawRiver();
+    drawPlayerWake();
+    drawPlayerBoat();
+    drawPlayingHUD();
   }
 }
 
@@ -291,9 +773,35 @@ function gameLoop(timestamp) {
   requestAnimationFrame(gameLoop);
 }
 
+function handleKeyDown(e) {
+  const code = e.code;
+  if (code === "ArrowLeft" || code === "KeyA") keys.left = true;
+  if (code === "ArrowRight" || code === "KeyD") keys.right = true;
+  if (code === "ArrowUp" || code === "KeyW") keys.up = true;
+  if (code === "ArrowDown" || code === "KeyS") keys.down = true;
+  if (code === "Space") {
+    keys.boost = true;
+    if (gameState === "playing") e.preventDefault();
+  }
+  if (code === "KeyP" || code === "Escape") {
+    if (gameState === "playing") gameState = "paused";
+    else if (gameState === "paused") gameState = "playing";
+  }
+}
+
+function handleKeyUp(e) {
+  const code = e.code;
+  if (code === "ArrowLeft" || code === "KeyA") keys.left = false;
+  if (code === "ArrowRight" || code === "KeyD") keys.right = false;
+  if (code === "ArrowUp" || code === "KeyW") keys.up = false;
+  if (code === "ArrowDown" || code === "KeyS") keys.down = false;
+  if (code === "Space") keys.boost = false;
+}
+
 function setupUI() {
   playBtn.addEventListener("click", () => {
     gameState = "playing";
+    resetPlayer();
     homeScreen.classList.add("hidden");
     hud.classList.remove("hidden");
   });
@@ -338,6 +846,8 @@ function setupUI() {
 function init() {
   resizeCanvas();
   window.addEventListener("resize", resizeCanvas);
+  window.addEventListener("keydown", handleKeyDown);
+  window.addEventListener("keyup", handleKeyUp);
   setupUI();
   lastTime = performance.now();
   requestAnimationFrame(gameLoop);
