@@ -30,6 +30,7 @@ const LEVELS = {
     baseSpeed: 220,
     maxSpeed: 360,
     minSpeed: 120,
+    bankRatio: 0.12,
     swayScale: 0.55,
     waveAlpha: 0.12,
     targetDistance: 500,
@@ -38,23 +39,25 @@ const LEVELS = {
     bandColor: "rgba(167, 243, 208, 0.18)",
   },
   normal: {
-    name: "Swift River",
-    baseSpeed: 260,
-    maxSpeed: 420,
-    minSpeed: 140,
-    swayScale: 1,
-    waveAlpha: 0.15,
+    name: "Wide River (Medium)",
+    baseSpeed: 300,
+    maxSpeed: 470,
+    minSpeed: 160,
+    bankRatio: 0.065,
+    swayScale: 1.3,
+    waveAlpha: 0.16,
     targetDistance: 800,
     targetGates: 8,
     colors: ["#074b73", "#0d7db8", "#19a1d4"],
-    bandColor: "rgba(56, 189, 248, 0.16)",
+    bandColor: "rgba(56, 189, 248, 0.18)",
   },
   hard: {
     name: "Rapids",
-    baseSpeed: 310,
-    maxSpeed: 480,
-    minSpeed: 160,
-    swayScale: 1.25,
+    baseSpeed: 340,
+    maxSpeed: 520,
+    minSpeed: 180,
+    bankRatio: 0.09,
+    swayScale: 1.45,
     waveAlpha: 0.2,
     targetDistance: 1200,
     targetGates: 12,
@@ -62,6 +65,23 @@ const LEVELS = {
     bandColor: "rgba(186, 230, 253, 0.2)",
   },
 };
+
+const unlockedLevels = {
+  easy: true,
+  normal: localStorage.getItem("boatsprint_unlocked_normal") === "true",
+  hard: localStorage.getItem("boatsprint_unlocked_hard") === "true",
+};
+
+function updateLevelLocksUI() {
+  levelCards.forEach((card) => {
+    const lvl = card.getAttribute("data-level");
+    const isUnlocked = Boolean(unlockedLevels[lvl]);
+    card.classList.toggle("locked", !isUnlocked);
+    card.disabled = !isUnlocked;
+    const lock = card.querySelector(".lock-icon");
+    if (lock) lock.style.display = isUnlocked ? "none" : "inline";
+  });
+}
 
 let currentLevel = LEVELS.easy;
 let distanceTraveled = 0;
@@ -140,7 +160,8 @@ let hitCooldown = 0;
 let screenShake = 0;
 
 function getRiverBounds() {
-  const bankWidth = Math.max(54, Math.min(140, width * 0.11));
+  const ratio = currentLevel ? currentLevel.bankRatio : 0.11;
+  const bankWidth = Math.max(36, Math.min(140, width * ratio));
   return {
     left: bankWidth,
     right: width - bankWidth,
@@ -1258,6 +1279,17 @@ function finishLevel() {
 
   const order = ["easy", "normal", "hard"];
   const idx = order.indexOf(settings.difficulty);
+  if (idx === 0 && !unlockedLevels.normal) {
+    unlockedLevels.normal = true;
+    localStorage.setItem("boatsprint_unlocked_normal", "true");
+    completeSubtitle.textContent = "Easy cleared! Medium (Wide River) unlocked!";
+    updateLevelLocksUI();
+  } else if (idx === 1 && !unlockedLevels.hard) {
+    unlockedLevels.hard = true;
+    localStorage.setItem("boatsprint_unlocked_hard", "true");
+    completeSubtitle.textContent = "Medium cleared! Hard (Rapids) unlocked!";
+    updateLevelLocksUI();
+  }
   nextLevelBtn.textContent = idx < order.length - 1 ? "Next Level" : "Play Again";
 
   completeModal.classList.remove("hidden");
@@ -1725,16 +1757,19 @@ function setupUI() {
   // Default to Easy (Calm River)
   settings.difficulty = "easy";
   if (difficultySelect) difficultySelect.value = "easy";
+  updateLevelLocksUI();
 
   playBtn.addEventListener("click", () => {
+    updateLevelLocksUI();
     levelModal.classList.remove("hidden");
   });
 
   levelCards.forEach((card) => {
     card.addEventListener("click", () => {
+      const level = card.getAttribute("data-level");
+      if (!unlockedLevels[level]) return;
       levelCards.forEach((c) => c.classList.remove("selected"));
       card.classList.add("selected");
-      const level = card.getAttribute("data-level");
       if (level && LEVELS[level]) {
         settings.difficulty = level;
         if (difficultySelect) difficultySelect.value = level;
