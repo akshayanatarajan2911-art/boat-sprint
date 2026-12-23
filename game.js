@@ -56,18 +56,18 @@ const LEVELS = {
     bandColor: "rgba(56, 189, 248, 0.18)",
   },
   hard: {
-    name: "Rapids",
-    baseSpeed: 340,
-    maxSpeed: 520,
-    minSpeed: 180,
-    bankRatio: 0.09,
-    swayScale: 1.45,
-    waveAlpha: 0.2,
+    name: "Stormy River",
+    baseSpeed: 380,
+    maxSpeed: 560,
+    minSpeed: 200,
+    bankRatio: 0.085,
+    swayScale: 1.55,
+    waveAlpha: 0.24,
     targetDistance: 1200,
     targetGates: 12,
     timeLimit: 70,
-    colors: ["#053352", "#0b5e8f", "#1480b5"],
-    bandColor: "rgba(186, 230, 253, 0.2)",
+    colors: ["#031525", "#072840", "#0d3e5e"],
+    bandColor: "rgba(148, 163, 184, 0.16)",
   },
 };
 
@@ -153,6 +153,9 @@ const powerups = [];
 const hitParticles = [];
 const floatingTexts = [];
 const pickupRings = [];
+const rainDrops = [];
+let lightningFlash = 0;
+let lightningTimer = 3.5;
 let currentSpawnTimer = 1.5;
 let obstacleSpawnTimer = 1.1;
 let gateSpawnTimer = 2.6;
@@ -230,6 +233,16 @@ function createRiverEffects() {
       len: 28 + Math.random() * 64,
       alpha: 0.08 + Math.random() * 0.16,
       speedScale: 0.7 + Math.random() * 0.6,
+    });
+  }
+
+  rainDrops.length = 0;
+  for (let i = 0; i < 95; i++) {
+    rainDrops.push({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      len: 14 + Math.random() * 18,
+      speed: 560 + Math.random() * 240,
     });
   }
 
@@ -984,6 +997,28 @@ function updatePlaying(dt) {
     ring.r += (ring.maxR - ring.r) * Math.min(1, dt * 8);
     ring.life -= dt * 2.2;
     if (ring.life <= 0) pickupRings.splice(i, 1);
+  }
+
+  // Stormy weather updates for Hard level
+  if (settings.difficulty === "hard") {
+    for (const drop of rainDrops) {
+      drop.x -= 110 * dt;
+      drop.y += drop.speed * dt;
+      if (drop.y > height + 20) {
+        drop.y = -20;
+        drop.x = Math.random() * (width + 120);
+      }
+      if (drop.x < -20) drop.x = width + 20;
+    }
+
+    if (lightningFlash > 0) lightningFlash = Math.max(0, lightningFlash - dt * 3.5);
+    lightningTimer -= dt;
+    if (lightningTimer <= 0) {
+      lightningFlash = 0.75;
+      lightningTimer = 3.2 + Math.random() * 4.5;
+    }
+  } else {
+    lightningFlash = 0;
   }
 
   // Update floating feedback texts
@@ -1866,6 +1901,43 @@ function drawPowerups() {
   }
 }
 
+function drawStormEffects() {
+  if (settings.difficulty !== "hard") return;
+  ctx.save();
+
+  // Dark stormy vignette
+  const vig = ctx.createRadialGradient(
+    width / 2,
+    height / 2,
+    Math.min(width, height) * 0.25,
+    width / 2,
+    height / 2,
+    Math.max(width, height) * 0.72
+  );
+  vig.addColorStop(0, "rgba(2, 12, 27, 0)");
+  vig.addColorStop(1, "rgba(2, 12, 27, 0.52)");
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, width, height);
+
+  // Diagonal falling rain
+  ctx.strokeStyle = "rgba(203, 213, 225, 0.42)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (const drop of rainDrops) {
+    ctx.moveTo(drop.x, drop.y);
+    ctx.lineTo(drop.x - 4, drop.y + drop.len);
+  }
+  ctx.stroke();
+
+  // Brief lightning flash
+  if (lightningFlash > 0) {
+    ctx.fillStyle = `rgba(226, 232, 240, ${(lightningFlash * 0.45).toFixed(2)})`;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  ctx.restore();
+}
+
 function drawFloatingTexts() {
   ctx.save();
   ctx.font = "900 18px system-ui, sans-serif";
@@ -2209,6 +2281,7 @@ function draw() {
     drawPlayerWake();
     drawPlayerBoat();
     drawHitParticles();
+    drawStormEffects();
     drawFloatingTexts();
     ctx.restore();
     drawPlayingHUD();

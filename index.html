@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Boat Sprint</title>
   <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
   <canvas id="gameCanvas"></canvas>
 
@@ -32,7 +34,8 @@
       <div class="instructions-section">
         <h3>Boat Controls</h3>
         <p class="section-desc">
-          Guide your racing boat down the river, stay centered in the channel, and react quickly to changing water conditions. Use boost carefully to pass through gates at high speed.
+          Guide your racing boat down the river, stay centered in the channel, and react quickly to changing water
+          conditions. Use boost carefully to pass through gates at high speed.
         </p>
 
         <div class="controls-grid">
@@ -80,15 +83,18 @@
         <div class="elements-list">
           <div class="element-card">
             <span class="element-tag tag-obstacle">Obstacles</span>
-            <p>Rocks, floating logs, and buoys block your path. Hitting them slows you down and damages your hull—steer around them to keep your sprint alive.</p>
+            <p>Rocks, floating logs, and buoys block your path. Hitting them slows you down and damages your hull—steer
+              around them to keep your sprint alive.</p>
           </div>
           <div class="element-card">
             <span class="element-tag tag-current">Currents</span>
-            <p>Swirling water streams push your boat sideways or pull you forward. Ride forward currents for extra speed and counter sideways drift by steering against them.</p>
+            <p>Swirling water streams push your boat sideways or pull you forward. Ride forward currents for extra speed
+              and counter sideways drift by steering against them.</p>
           </div>
           <div class="element-card">
             <span class="element-tag tag-gate">Gates</span>
-            <p>Pass between pairs of glowing buoys to earn bonus points and keep your combo multiplier climbing. Missing a gate resets your streak.</p>
+            <p>Pass between pairs of glowing buoys to earn bonus points and keep your combo multiplier climbing. Missing
+              a gate resets your streak.</p>
           </div>
         </div>
       </div>
@@ -128,7 +134,8 @@
             <span class="level-name">Easy</span>
             <span class="level-badge badge-easy">Calm River</span>
           </div>
-          <p class="level-desc">Gentle turquoise waters, wide channel, and light current—perfect for learning the controls.</p>
+          <p class="level-desc">Gentle turquoise waters, wide channel, and light current—perfect for learning the
+            controls.</p>
           <ul class="level-objectives">
             <li>Reach <strong>500m</strong> distance</li>
             <li>Steer through <strong>5 gates</strong></li>
@@ -152,9 +159,10 @@
         <button class="level-card locked" data-level="hard" type="button" disabled>
           <div class="level-card-header">
             <span class="level-name">Hard <span class="lock-icon">🔒</span></span>
-            <span class="level-badge badge-hard">Rapids</span>
+            <span class="level-badge badge-hard">Stormy River</span>
           </div>
-          <p class="level-desc">High-speed white water, narrow bends, and dense obstacles for expert racers.</p>
+          <p class="level-desc">Dark stormy waters, rain &amp; lightning, extreme speed, and complex obstacle combos.
+          </p>
           <ul class="level-objectives">
             <li>Reach <strong>1,200m</strong> distance</li>
             <li>Steer through <strong>12 gates</strong></li>
@@ -174,7 +182,8 @@
   <div id="completeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="completeTitle">
     <div class="modal-card">
       <h2 id="completeTitle">Level Complete!</h2>
-      <div id="finalStars" class="stat-gold" style="font-size: 1.9rem; letter-spacing: 0.15em; margin: -0.4rem 0 0.35rem;">★★★</div>
+      <div id="finalStars" class="stat-gold"
+        style="font-size: 1.9rem; letter-spacing: 0.15em; margin: -0.4rem 0 0.35rem;">★★★</div>
       <p id="completeSubtitle" class="section-desc" style="text-align: center;">You crossed the finish line!</p>
 
       <div class="stats-grid">
@@ -210,4 +219,5 @@
 
   <script src="game.js"></script>
 </body>
+
 </html>
