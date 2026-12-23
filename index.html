@@ -21,6 +21,7 @@
 
     <div class="menu-buttons">
       <button id="playBtn" class="btn btn-primary" type="button">Play</button>
+      <button id="boatsBtn" class="btn btn-secondary" type="button">Boats</button>
       <button id="instructionsBtn" class="btn btn-secondary" type="button">Instructions</button>
       <button id="settingsBtn" class="btn btn-secondary" type="button">Settings</button>
     </div>
@@ -209,6 +210,40 @@
         <button id="restartBtn" class="btn btn-secondary" type="button">Restart</button>
         <button id="nextLevelBtn" class="btn btn-primary" type="button">Next Level</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Boat Selection Modal -->
+  <div id="boatModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="boatTitle">
+    <div class="modal-card modal-card-wide">
+      <h2 id="boatTitle">Select Boat</h2>
+
+      <div class="boat-preview-box">
+        <canvas id="boatPreviewCanvas" width="220" height="150"></canvas>
+        <div id="boatPreviewLabel" class="boat-preview-label">Racer • Crimson</div>
+      </div>
+
+      <div class="instructions-section">
+        <h3>Boat Design</h3>
+        <div class="boat-designs">
+          <button class="design-btn selected" data-design="racer" type="button">Racer</button>
+          <button class="design-btn" data-design="catamaran" type="button">Catamaran</button>
+          <button class="design-btn" data-design="hydrofoil" type="button">Hydrofoil</button>
+        </div>
+      </div>
+
+      <div class="instructions-section">
+        <h3>Hull Colour</h3>
+        <div class="color-swatches">
+          <button class="color-swatch selected" data-color="crimson" style="--swatch: #ef476f;" title="Crimson" type="button"></button>
+          <button class="color-swatch" data-color="ocean" style="--swatch: #38bdf8;" title="Ocean Blue" type="button"></button>
+          <button class="color-swatch" data-color="gold" style="--swatch: #f59e0b;" title="Solar Gold" type="button"></button>
+          <button class="color-swatch" data-color="emerald" style="--swatch: #10b981;" title="Emerald" type="button"></button>
+          <button class="color-swatch" data-color="purple" style="--swatch: #a855f7;" title="Royal Purple" type="button"></button>
+        </div>
+      </div>
+
+      <button class="btn btn-primary close-modal" data-target="boatModal" type="button">Save &amp; Back</button>
     </div>
   </div>
 

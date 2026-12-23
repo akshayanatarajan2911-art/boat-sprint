@@ -497,6 +497,89 @@ kbd {
   font-size: 1.8rem;
 }
 
+/* Boat Selection */
+.boat-preview-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 1.25rem;
+  padding: 0.75rem;
+  border-radius: 16px;
+  background: radial-gradient(circle at center, rgba(25, 161, 212, 0.35), rgba(5, 29, 51, 0.85));
+  border: 1px solid rgba(186, 230, 253, 0.3);
+}
+
+#boatPreviewCanvas {
+  display: block;
+  width: 220px;
+  height: 150px;
+}
+
+.boat-preview-label {
+  margin-top: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #ffd166;
+  letter-spacing: 0.04em;
+}
+
+.boat-designs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.design-btn {
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 2px solid rgba(186, 230, 253, 0.25);
+  background: rgba(5, 29, 51, 0.6);
+  color: #e0f2fe;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.design-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(186, 230, 253, 0.7);
+}
+
+.design-btn.selected {
+  border-color: #ffd166;
+  background: rgba(14, 78, 122, 0.85);
+  color: #ffffff;
+}
+
+.color-swatches {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+}
+
+.color-swatch {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  background: var(--swatch);
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.color-swatch:hover {
+  transform: scale(1.1);
+}
+
+.color-swatch.selected {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 3px #ffd166;
+  transform: scale(1.12);
+}
+
 @media (max-width: 640px) {
   .level-grid {
     grid-template-columns: 1fr;

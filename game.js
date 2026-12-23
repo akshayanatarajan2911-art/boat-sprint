@@ -5,7 +5,33 @@ const ctx = canvas.getContext("2d");
 const homeScreen = document.getElementById("homeScreen");
 const hud = document.getElementById("hud");
 const playBtn = document.getElementById("playBtn");
+const boatsBtn = document.getElementById("boatsBtn");
+const boatModal = document.getElementById("boatModal");
+const boatPreviewCanvas = document.getElementById("boatPreviewCanvas");
+const boatPreviewCtx = boatPreviewCanvas ? boatPreviewCanvas.getContext("2d") : null;
+const boatPreviewLabel = document.getElementById("boatPreviewLabel");
+const designBtns = document.querySelectorAll(".design-btn");
+const colorSwatches = document.querySelectorAll(".color-swatch");
 const instructionsBtn = document.getElementById("instructionsBtn");
+
+const BOAT_COLORS = {
+  crimson: { name: "Crimson", primary: "#ef476f", trim: "#ffd166" },
+  ocean: { name: "Ocean Blue", primary: "#38bdf8", trim: "#e0f2fe" },
+  gold: { name: "Solar Gold", primary: "#f59e0b", trim: "#fef08a" },
+  emerald: { name: "Emerald", primary: "#10b981", trim: "#a7f3d0" },
+  purple: { name: "Royal Purple", primary: "#a855f7", trim: "#f5d0fe" },
+};
+
+const BOAT_NAMES = {
+  racer: "Racer",
+  catamaran: "Catamaran",
+  hydrofoil: "Hydrofoil",
+};
+
+let selectedBoatDesign = localStorage.getItem("boatsprint_boat_design") || "racer";
+let selectedBoatColor = localStorage.getItem("boatsprint_boat_color") || "crimson";
+if (!BOAT_NAMES[selectedBoatDesign]) selectedBoatDesign = "racer";
+if (!BOAT_COLORS[selectedBoatColor]) selectedBoatColor = "crimson";
 const settingsBtn = document.getElementById("settingsBtn");
 const menuBtn = document.getElementById("menuBtn");
 const instructionsModal = document.getElementById("instructionsModal");
@@ -2283,6 +2309,216 @@ function drawPlayerWake() {
   }
 }
 
+function drawBoatShape(c, design, palette) {
+  if (design === "catamaran") {
+    c.fillStyle = "rgba(3, 24, 46, 0.36)";
+    c.beginPath();
+    c.roundRect(-24, -42, 14, 88, 7);
+    c.roundRect(10, -42, 14, 88, 7);
+    c.fill();
+
+    c.fillStyle = "#f8fafc";
+    c.beginPath();
+    c.roundRect(-24, -44, 14, 86, 7);
+    c.roundRect(10, -44, 14, 86, 7);
+    c.fill();
+    c.strokeStyle = "#cbd5e1";
+    c.lineWidth = 1.5;
+    c.stroke();
+
+    c.fillStyle = palette.primary;
+    c.fillRect(-20, -34, 6, 68);
+    c.fillRect(14, -34, 6, 68);
+
+    c.fillStyle = "#1e293b";
+    c.beginPath();
+    c.roundRect(-14, -18, 28, 44, 6);
+    c.fill();
+    c.fillStyle = palette.trim;
+    c.fillRect(-10, -14, 20, 6);
+
+    c.fillStyle = "#7dd3fc";
+    c.beginPath();
+    c.roundRect(-10, -6, 20, 10, 4);
+    c.fill();
+    c.fillStyle = palette.primary;
+    c.beginPath();
+    c.arc(0, 12, 5.5, 0, Math.PI * 2);
+    c.fill();
+  } else if (design === "hydrofoil") {
+    c.fillStyle = "rgba(3, 24, 46, 0.36)";
+    c.beginPath();
+    c.moveTo(0, -48);
+    c.lineTo(30, 16);
+    c.lineTo(14, 46);
+    c.lineTo(-14, 46);
+    c.lineTo(-30, 16);
+    c.closePath();
+    c.fill();
+
+    c.fillStyle = palette.primary;
+    c.beginPath();
+    c.moveTo(-12, -4);
+    c.lineTo(-32, 18);
+    c.lineTo(-26, 26);
+    c.lineTo(-10, 14);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(12, -4);
+    c.lineTo(32, 18);
+    c.lineTo(26, 26);
+    c.lineTo(10, 14);
+    c.closePath();
+    c.fill();
+
+    c.fillStyle = "#f8fafc";
+    c.beginPath();
+    c.moveTo(0, -48);
+    c.lineTo(14, -6);
+    c.lineTo(12, 42);
+    c.lineTo(-12, 42);
+    c.lineTo(-14, -6);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = palette.trim;
+    c.lineWidth = 2;
+    c.stroke();
+
+    c.fillStyle = "#0f172a";
+    c.beginPath();
+    c.moveTo(0, -24);
+    c.lineTo(9, 10);
+    c.lineTo(-9, 10);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#38bdf8";
+    c.beginPath();
+    c.moveTo(0, -18);
+    c.lineTo(6, 2);
+    c.lineTo(-6, 2);
+    c.closePath();
+    c.fill();
+  } else {
+    c.fillStyle = "rgba(3, 24, 46, 0.38)";
+    c.beginPath();
+    c.moveTo(0, -48);
+    c.quadraticCurveTo(28, -14, 24, 40);
+    c.lineTo(14, 50);
+    c.lineTo(-14, 50);
+    c.lineTo(-24, 40);
+    c.quadraticCurveTo(-28, -14, 0, -48);
+    c.fill();
+
+    c.fillStyle = "#f8fafc";
+    c.beginPath();
+    c.moveTo(0, -46);
+    c.quadraticCurveTo(24, -18, 21, 36);
+    c.lineTo(15, 44);
+    c.lineTo(-15, 44);
+    c.lineTo(-21, 36);
+    c.quadraticCurveTo(-24, -18, 0, -46);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = "#cbd5e1";
+    c.lineWidth = 2;
+    c.stroke();
+
+    c.fillStyle = palette.primary;
+    c.beginPath();
+    c.moveTo(-4, -36);
+    c.quadraticCurveTo(-15, -14, -14, 34);
+    c.lineTo(-9, 34);
+    c.quadraticCurveTo(-10, -12, -2, -32);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(4, -36);
+    c.quadraticCurveTo(15, -14, 14, 34);
+    c.lineTo(9, 34);
+    c.quadraticCurveTo(10, -12, 2, -32);
+    c.closePath();
+    c.fill();
+
+    c.fillStyle = palette.trim;
+    c.beginPath();
+    c.moveTo(0, -44);
+    c.lineTo(6, -24);
+    c.lineTo(-6, -24);
+    c.closePath();
+    c.fill();
+
+    c.fillStyle = "#1d3557";
+    c.beginPath();
+    c.moveTo(0, -18);
+    c.quadraticCurveTo(14, -6, 13, 24);
+    c.lineTo(-13, 24);
+    c.quadraticCurveTo(-14, -6, 0, -18);
+    c.closePath();
+    c.fill();
+
+    c.fillStyle = "#7dd3fc";
+    c.beginPath();
+    c.moveTo(0, -16);
+    c.quadraticCurveTo(12, -8, 12, 2);
+    c.lineTo(6, 0);
+    c.quadraticCurveTo(0, -8, -6, 0);
+    c.lineTo(-12, 2);
+    c.quadraticCurveTo(-12, -8, 0, -16);
+    c.closePath();
+    c.fill();
+
+    c.fillStyle = "#e2e8f0";
+    c.beginPath();
+    c.roundRect(-8, 6, 16, 14, 4);
+    c.fill();
+    c.fillStyle = palette.primary;
+    c.beginPath();
+    c.arc(0, 12, 5.5, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "#bae6fd";
+    c.beginPath();
+    c.arc(0, 9.5, 3.5, Math.PI, 0);
+    c.fill();
+
+    c.fillStyle = "#334155";
+    c.fillRect(-13, 38, 8, 10);
+    c.fillRect(5, 38, 8, 10);
+    c.fillStyle = "#94a3b8";
+    c.fillRect(-12, 40, 6, 3);
+    c.fillRect(6, 40, 6, 3);
+  }
+}
+
+function drawBoatPreview() {
+  if (!boatPreviewCtx || boatModal.classList.contains("hidden")) return;
+  const w = boatPreviewCanvas.width;
+  const h = boatPreviewCanvas.height;
+  boatPreviewCtx.clearRect(0, 0, w, h);
+
+  boatPreviewCtx.strokeStyle = "rgba(224, 247, 255, 0.3)";
+  boatPreviewCtx.lineWidth = 2;
+  for (let i = 0; i < 3; i++) {
+    const r = 28 + ((elapsed * 26 + i * 24) % 72);
+    boatPreviewCtx.globalAlpha = Math.max(0, 1 - r / 100);
+    boatPreviewCtx.beginPath();
+    boatPreviewCtx.ellipse(w / 2, h / 2, r * 1.1, r * 0.72, 0, 0, Math.PI * 2);
+    boatPreviewCtx.stroke();
+  }
+  boatPreviewCtx.globalAlpha = 1;
+
+  boatPreviewCtx.save();
+  boatPreviewCtx.translate(w / 2, h / 2 + Math.sin(elapsed * 4) * 4);
+  boatPreviewCtx.rotate(Math.sin(elapsed * 1.8) * 0.14);
+  boatPreviewCtx.scale(1.18, 1.18);
+  drawBoatShape(boatPreviewCtx, selectedBoatDesign, BOAT_COLORS[selectedBoatColor]);
+  boatPreviewCtx.restore();
+
+  if (boatPreviewLabel) {
+    boatPreviewLabel.textContent = `${BOAT_NAMES[selectedBoatDesign]} • ${BOAT_COLORS[selectedBoatColor].name}`;
+  }
+}
+
 function drawPlayerBoat() {
   ctx.save();
   if (hitCooldown > 0 && Math.floor(elapsed * 16) % 2 === 0) {
@@ -2291,23 +2527,10 @@ function drawPlayerBoat() {
   ctx.translate(player.x, player.y);
   ctx.rotate(player.tilt);
 
-  // Subtle vertical bobbing on water
   const bob = Math.sin(elapsed * 8) * 1.5;
   ctx.translate(0, bob);
 
-  // Soft water shadow under hull
-  ctx.fillStyle = "rgba(3, 24, 46, 0.38)";
-  ctx.beginPath();
-  ctx.moveTo(0, -48);
-  ctx.quadraticCurveTo(28, -14, 24, 40);
-  ctx.lineTo(14, 50);
-  ctx.lineTo(-14, 50);
-  ctx.lineTo(-24, 40);
-  ctx.quadraticCurveTo(-28, -14, 0, -48);
-  ctx.fill();
-
-  // Boost jet glow
-  if (player.isBoosting) {
+  if (player.isBoosting || speedBoostTimer > 0) {
     const jetLen = 24 + Math.random() * 14;
     const jetGrad = ctx.createLinearGradient(0, 42, 0, 42 + jetLen);
     jetGrad.addColorStop(0, "rgba(186, 255, 255, 0.95)");
@@ -2322,93 +2545,8 @@ function drawPlayerBoat() {
     ctx.fill();
   }
 
-  // Outer sleek hull
-  ctx.fillStyle = "#f8fafc";
-  ctx.beginPath();
-  ctx.moveTo(0, -46);
-  ctx.quadraticCurveTo(24, -18, 21, 36);
-  ctx.lineTo(15, 44);
-  ctx.lineTo(-15, 44);
-  ctx.lineTo(-21, 36);
-  ctx.quadraticCurveTo(-24, -18, 0, -46);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = "#cbd5e1";
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  drawBoatShape(ctx, selectedBoatDesign, BOAT_COLORS[selectedBoatColor]);
 
-  // Racing side stripes
-  ctx.fillStyle = "#ef476f";
-  ctx.beginPath();
-  ctx.moveTo(-4, -36);
-  ctx.quadraticCurveTo(-15, -14, -14, 34);
-  ctx.lineTo(-9, 34);
-  ctx.quadraticCurveTo(-10, -12, -2, -32);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(4, -36);
-  ctx.quadraticCurveTo(15, -14, 14, 34);
-  ctx.lineTo(9, 34);
-  ctx.quadraticCurveTo(10, -12, 2, -32);
-  ctx.closePath();
-  ctx.fill();
-
-  // Gold nose accent
-  ctx.fillStyle = "#ffd166";
-  ctx.beginPath();
-  ctx.moveTo(0, -44);
-  ctx.lineTo(6, -24);
-  ctx.lineTo(-6, -24);
-  ctx.closePath();
-  ctx.fill();
-
-  // Deck / cockpit recess
-  ctx.fillStyle = "#1d3557";
-  ctx.beginPath();
-  ctx.moveTo(0, -18);
-  ctx.quadraticCurveTo(14, -6, 13, 24);
-  ctx.lineTo(-13, 24);
-  ctx.quadraticCurveTo(-14, -6, 0, -18);
-  ctx.closePath();
-  ctx.fill();
-
-  // Wrap-around windshield
-  ctx.fillStyle = "#7dd3fc";
-  ctx.beginPath();
-  ctx.moveTo(0, -16);
-  ctx.quadraticCurveTo(12, -8, 12, 2);
-  ctx.lineTo(6, 0);
-  ctx.quadraticCurveTo(0, -8, -6, 0);
-  ctx.lineTo(-12, 2);
-  ctx.quadraticCurveTo(-12, -8, 0, -16);
-  ctx.closePath();
-  ctx.fill();
-
-  // Driver seat & shoulders
-  ctx.fillStyle = "#e2e8f0";
-  ctx.beginPath();
-  ctx.roundRect(-8, 6, 16, 14, 4);
-  ctx.fill();
-  ctx.fillStyle = "#ef476f"; // driver helmet
-  ctx.beginPath();
-  ctx.arc(0, 12, 5.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#bae6fd"; // visor
-  ctx.beginPath();
-  ctx.arc(0, 9.5, 3.5, Math.PI, 0);
-  ctx.fill();
-
-  // Twin outboard motors
-  ctx.fillStyle = "#334155";
-  ctx.fillRect(-13, 38, 8, 10);
-  ctx.fillRect(5, 38, 8, 10);
-  ctx.fillStyle = "#94a3b8";
-  ctx.fillRect(-12, 40, 6, 3);
-  ctx.fillRect(6, 40, 6, 3);
-
-  // Protective shield bubble overlay
   if (hasShield) {
     ctx.strokeStyle = "rgba(125, 211, 252, 0.9)";
     ctx.fillStyle = "rgba(56, 189, 248, 0.18)";
@@ -2573,6 +2711,7 @@ function draw() {
     drawMenuBoat(menuBoat.x, menuBoat.y, menuBoat.angle);
     drawWaveLayer(height * 0.65, 14, 150, 2.8, "rgba(7, 62, 102, 0.86)", "rgba(224, 247, 255, 0.35)");
     drawWaveLayer(height * 0.77, 16, 190, 3.2, "rgba(5, 42, 74, 0.92)", "rgba(186, 230, 253, 0.22)");
+    drawBoatPreview();
   } else {
     ctx.save();
     if (screenShake > 0) {
@@ -2711,6 +2850,36 @@ function setupUI() {
     instructionsModal.classList.remove("hidden");
   });
 
+  if (boatsBtn) {
+    boatsBtn.addEventListener("click", () => {
+      designBtns.forEach((b) =>
+        b.classList.toggle("selected", b.getAttribute("data-design") === selectedBoatDesign)
+      );
+      colorSwatches.forEach((s) =>
+        s.classList.toggle("selected", s.getAttribute("data-color") === selectedBoatColor)
+      );
+      boatModal.classList.remove("hidden");
+    });
+  }
+
+  designBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedBoatDesign = btn.getAttribute("data-design");
+      localStorage.setItem("boatsprint_boat_design", selectedBoatDesign);
+      designBtns.forEach((b) => b.classList.remove("selected"));
+      btn.classList.add("selected");
+    });
+  });
+
+  colorSwatches.forEach((swatch) => {
+    swatch.addEventListener("click", () => {
+      selectedBoatColor = swatch.getAttribute("data-color");
+      localStorage.setItem("boatsprint_boat_color", selectedBoatColor);
+      colorSwatches.forEach((s) => s.classList.remove("selected"));
+      swatch.classList.add("selected");
+    });
+  });
+
   settingsBtn.addEventListener("click", () => {
     settingsModal.classList.remove("hidden");
   });
@@ -2723,7 +2892,7 @@ function setupUI() {
     });
   });
 
-  [instructionsModal, settingsModal, levelModal].forEach((modal) => {
+  [instructionsModal, settingsModal, levelModal, boatModal].forEach((modal) => {
     modal.addEventListener("click", (e) => {
       if (e.target === modal) modal.classList.add("hidden");
     });
