@@ -147,6 +147,7 @@ const ripples = [];
 const playerWake = [];
 const bankDetails = [];
 const currents = [];
+const whirlpools = [];
 const obstacles = [];
 const gates = [];
 const powerups = [];
@@ -157,6 +158,7 @@ const rainDrops = [];
 let lightningFlash = 0;
 let lightningTimer = 3.5;
 let currentSpawnTimer = 1.5;
+let whirlpoolSpawnTimer = 5.5;
 let obstacleSpawnTimer = 1.1;
 let gateSpawnTimer = 2.6;
 let powerupSpawnTimer = 4.2;
@@ -266,6 +268,22 @@ function createRiverEffects() {
   }
 }
 
+function spawnWhirlpool() {
+  const y = -120;
+  const r = getRiverAtY(y);
+  const radius = 58 + Math.random() * 26;
+  const minX = r.left + radius + 16;
+  const maxX = Math.max(minX, r.right - radius - 16);
+  whirlpools.push({
+    x: minX + Math.random() * (maxX - minX),
+    y,
+    radius,
+    dir: Math.random() < 0.5 ? 1 : -1,
+    strength: settings.difficulty === "hard" ? 260 : 175,
+    angle: Math.random() * Math.PI * 2,
+  });
+}
+
 function spawnCurrent() {
   const y = -220;
   const r = getRiverAtY(y);
@@ -282,8 +300,8 @@ function spawnCurrent() {
   const x = minX + Math.random() * (maxX - minX);
 
   const strengthScale =
-    settings.difficulty === "easy" ? 0.7 : settings.difficulty === "hard" ? 1.55 : 1.25;
-  const canShift = settings.difficulty !== "easy" && Math.random() < 0.55;
+    settings.difficulty === "easy" ? 0.7 : settings.difficulty === "hard" ? 1.85 : 1.3;
+  const canShift = settings.difficulty !== "easy" && Math.random() < (settings.difficulty === "hard" ? 0.75 : 0.55);
 
   currents.push({
     x,
@@ -291,10 +309,10 @@ function spawnCurrent() {
     w: zoneW,
     h: zoneH,
     type, // "boost" | "reverse" | "left" | "right"
-    force: (type === "boost" || type === "reverse" ? 175 : 165) * strengthScale,
+    force: (type === "boost" || type === "reverse" ? 185 : 175) * strengthScale,
     phase: Math.random() * Math.PI * 2,
     canShift,
-    shiftTimer: canShift ? 1.2 + Math.random() * 1.4 : 99,
+    shiftTimer: canShift ? 1.0 + Math.random() * 1.2 : 99,
     shiftFlash: 0,
   });
 }
@@ -475,6 +493,7 @@ function resetPlayer() {
   distanceTraveled = 0;
   playerWake.length = 0;
   currents.length = 0;
+  whirlpools.length = 0;
   obstacles.length = 0;
   gates.length = 0;
   powerups.length = 0;
@@ -482,6 +501,7 @@ function resetPlayer() {
   floatingTexts.length = 0;
   pickupRings.length = 0;
   currentSpawnTimer = 1.4;
+  whirlpoolSpawnTimer = 4.5;
   obstacleSpawnTimer = 1.2;
   gateSpawnTimer = 2.4;
   powerupSpawnTimer = 4.2;
@@ -614,18 +634,16 @@ function updatePlaying(dt) {
     const c = currents[i];
     c.y += player.speed * 0.92 * dt;
 
-    // Sudden current direction changes
+    // Unpredictable sudden current direction changes
     if (c.shiftFlash > 0) c.shiftFlash = Math.max(0, c.shiftFlash - dt * 2.5);
     if (c.canShift && c.y > 0 && c.y < height) {
       c.shiftTimer -= dt;
       if (c.shiftTimer <= 0) {
-        if (c.type === "left") c.type = "right";
-        else if (c.type === "right") c.type = "left";
-        else if (c.type === "boost") c.type = "reverse";
-        else c.type = "boost";
+        const allTypes = ["left", "right", "boost", "reverse"].filter((t) => t !== c.type);
+        c.type = allTypes[Math.floor(Math.random() * allTypes.length)];
 
         c.shiftFlash = 1;
-        c.shiftTimer = 1.6 + Math.random() * 1.4;
+        c.shiftTimer = settings.difficulty === "hard" ? 1.1 + Math.random() * 1.0 : 1.5 + Math.random() * 1.3;
         floatingTexts.push({
           x: c.x + c.w / 2,
           y: Math.max(80, c.y + c.h / 2),
@@ -660,6 +678,34 @@ function updatePlaying(dt) {
     }
   }
 
+  // Whirlpool zones (pull & swirl the boat)
+  if (settings.difficulty !== "easy") {
+    whirlpoolSpawnTimer -= dt;
+    if (whirlpoolSpawnTimer <= 0) {
+      spawnWhirlpool();
+      whirlpoolSpawnTimer = settings.difficulty === "hard" ? 4.2 + Math.random() * 2.5 : 6.5 + Math.random() * 3.0;
+    }
+  }
+
+  for (let i = whirlpools.length - 1; i >= 0; i--) {
+    const wp = whirlpools[i];
+    wp.y += player.speed * 0.85 * dt;
+    wp.angle += wp.dir * 3.6 * dt;
+
+    const dx = wp.x - player.x;
+    const dy = wp.y - player.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < wp.radius + 26 && dist > 1) {
+      const pull = (1 - dist / (wp.radius + 26)) * wp.strength;
+      // Pull inward toward vortex center + tangential swirl
+      currentPushX += (dx / dist) * pull + (-dy / dist) * wp.dir * pull * 0.65;
+      currentBoost -= 45;
+      activeCurrentLabel = "WHIRLPOOL! STEER OUT!";
+    }
+
+    if (wp.y > height + wp.radius + 40) whirlpools.splice(i, 1);
+  }
+
   player.speed += (targetSpeed + currentBoost - player.speed) * Math.min(1, dt * 6);
   player.waterScroll += player.speed * dt;
   distanceTraveled += (player.speed * dt) / 14;
@@ -685,11 +731,12 @@ function updatePlaying(dt) {
     }
   }
 
-  // Horizontal steering + current push
+  // Horizontal steering + current push (more water inertia/drift on Hard)
   const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   const maxLateral = 320 + (player.isBoosting ? 80 : 0);
   const targetVx = steerInput * maxLateral + currentPushX;
-  player.vx += (targetVx - player.vx) * Math.min(1, dt * 10);
+  const steerResponsiveness = settings.difficulty === "hard" ? 5.2 : settings.difficulty === "normal" ? 8.2 : 10.5;
+  player.vx += (targetVx - player.vx) * Math.min(1, dt * steerResponsiveness);
   player.x += player.vx * dt;
 
   // Keep player within curving river banks
@@ -1362,6 +1409,44 @@ function drawRiver() {
       ctx.ellipse(x - 2, item.y - 2, item.r * 0.55, item.r * 0.38, 0.4, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+}
+
+function drawWhirlpools() {
+  for (const wp of whirlpools) {
+    ctx.save();
+    ctx.translate(wp.x, wp.y);
+
+    // Outer swirling dark water gradient
+    const g = ctx.createRadialGradient(0, 0, 4, 0, 0, wp.radius);
+    g.addColorStop(0, "rgba(2, 12, 27, 0.92)");
+    g.addColorStop(0.45, "rgba(12, 74, 110, 0.55)");
+    g.addColorStop(1, "rgba(56, 189, 248, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, wp.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating spiral arms
+    ctx.rotate(wp.angle);
+    ctx.strokeStyle = "rgba(186, 236, 255, 0.65)";
+    ctx.lineCap = "round";
+    for (let arm = 0; arm < 3; arm++) {
+      ctx.rotate((Math.PI * 2) / 3);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let t = 0.25; t < 1; t += 0.08) {
+        const a = t * Math.PI * 1.9 * wp.dir;
+        const rad = t * wp.radius * 0.92;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (t === 0.25) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    ctx.restore();
   }
 }
 
@@ -2274,6 +2359,7 @@ function draw() {
     }
     drawRiver();
     drawCurrents();
+    drawWhirlpools();
     drawFinishLine();
     drawGates();
     drawObstacles();
