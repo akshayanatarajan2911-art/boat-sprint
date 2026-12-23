@@ -177,6 +177,7 @@ let levelTime = 0;
 let timeRemaining = 55;
 let gameOverReason = "HULL DAMAGED!";
 let finishLineY = null;
+let finalRaceTriggered = false;
 let activeCurrentLabel = "";
 let hullHealth = 3;
 let maxHullHealth = 3;
@@ -539,6 +540,7 @@ function resetPlayer() {
   timeRemaining = currentLevel.timeLimit || 60;
   gameOverReason = "HULL DAMAGED!";
   finishLineY = null;
+  finalRaceTriggered = false;
   activeCurrentLabel = "";
   hullHealth = maxHullHealth;
   hitCooldown = 0;
@@ -899,11 +901,31 @@ function updatePlaying(dt) {
   if (hitCooldown > 0) hitCooldown = Math.max(0, hitCooldown - dt);
   if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 28);
 
+  // Final race stretch climax on Hard level
+  if (settings.difficulty === "hard" && !finalRaceTriggered && progress >= 0.75) {
+    finalRaceTriggered = true;
+    floatingTexts.push({
+      x: width / 2,
+      y: height * 0.32,
+      text: "⚡ FINAL SPRINT! ⚡",
+      color: "#fde047",
+      life: 1.5,
+    });
+    pickupRings.push({ x: player.x, y: player.y, r: 20, maxR: 120, color: "#fde047", life: 1 });
+  }
+
   // Spawn & update obstacles (multiple obstacle combinations, dual rotating barriers, sudden pop-ups)
   obstacleSpawnTimer -= dt;
   if (obstacleSpawnTimer <= 0) {
     const comboRoll = Math.random();
-    if (settings.difficulty === "hard" && comboRoll < 0.22) {
+    if (finalRaceTriggered && comboRoll < 0.38) {
+      // Final race mixed obstacle combo
+      const r = getRiverAtY(-90);
+      const mid = (r.left + r.right) / 2;
+      spawnObstacle("largeLog", mid - 85, -90);
+      spawnObstacle("movingRock", mid + 80, -145);
+      spawnObstacle("barrel", mid, -210);
+    } else if (settings.difficulty === "hard" && comboRoll < 0.22) {
       // Multiple rotating barriers side-by-side
       const r = getRiverAtY(-90);
       const mid = (r.left + r.right) / 2;
@@ -1981,8 +2003,12 @@ function finishLevel() {
   } else if (idx === 1 && !unlockedLevels.hard) {
     unlockedLevels.hard = true;
     localStorage.setItem("boatsprint_unlocked_hard", "true");
-    completeSubtitle.textContent = "Medium cleared! Hard (Rapids) unlocked!";
+    completeSubtitle.textContent = "Medium cleared! Hard (Stormy River) unlocked!";
     updateLevelLocksUI();
+  } else if (idx === 2) {
+    spawnFinishCelebration(player.x - 90, player.y - 40);
+    spawnFinishCelebration(player.x + 90, player.y - 40);
+    completeSubtitle.textContent = "CHAMPION! You conquered the Final Stormy Race!";
   }
   nextLevelBtn.textContent = idx < order.length - 1 ? "Next Level" : "Play Again";
 
