@@ -117,6 +117,59 @@
     </div>
   </div>
 
+  <!-- Level Selection Modal -->
+  <div id="levelModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="levelTitle">
+    <div class="modal-card modal-card-wide">
+      <h2 id="levelTitle">Select Level</h2>
+
+      <div class="level-grid">
+        <button class="level-card selected" data-level="easy" type="button">
+          <div class="level-card-header">
+            <span class="level-name">Easy</span>
+            <span class="level-badge badge-easy">Calm River</span>
+          </div>
+          <p class="level-desc">Gentle turquoise waters, wide channel, and light current—perfect for learning the controls.</p>
+          <ul class="level-objectives">
+            <li>Reach <strong>500m</strong> distance</li>
+            <li>Steer through <strong>5 gates</strong></li>
+            <li>Keep hull intact past gentle rocks</li>
+          </ul>
+        </button>
+
+        <button class="level-card" data-level="normal" type="button">
+          <div class="level-card-header">
+            <span class="level-name">Normal</span>
+            <span class="level-badge badge-normal">Swift River</span>
+          </div>
+          <p class="level-desc">Faster flowing currents with tighter turns and more active river traffic.</p>
+          <ul class="level-objectives">
+            <li>Reach <strong>800m</strong> distance</li>
+            <li>Steer through <strong>8 gates</strong></li>
+            <li>Handle sideways water currents</li>
+          </ul>
+        </button>
+
+        <button class="level-card" data-level="hard" type="button">
+          <div class="level-card-header">
+            <span class="level-name">Hard</span>
+            <span class="level-badge badge-hard">Rapids</span>
+          </div>
+          <p class="level-desc">High-speed white water, narrow bends, and dense obstacles for expert racers.</p>
+          <ul class="level-objectives">
+            <li>Reach <strong>1,200m</strong> distance</li>
+            <li>Steer through <strong>12 gates</strong></li>
+            <li>Survive rapid current surges</li>
+          </ul>
+        </button>
+      </div>
+
+      <div class="level-actions">
+        <button class="btn btn-secondary close-modal" data-target="levelModal" type="button">&larr; Back</button>
+        <button id="startLevelBtn" class="btn btn-primary" type="button">Start</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Minimal Playing HUD -->
   <div id="hud" class="hud hidden">
     <button id="menuBtn" class="btn btn-small" type="button">Menu</button>

@@ -10,9 +10,54 @@ const settingsBtn = document.getElementById("settingsBtn");
 const menuBtn = document.getElementById("menuBtn");
 const instructionsModal = document.getElementById("instructionsModal");
 const settingsModal = document.getElementById("settingsModal");
+const levelModal = document.getElementById("levelModal");
+const startLevelBtn = document.getElementById("startLevelBtn");
+const levelCards = document.querySelectorAll(".level-card");
 const closeModalButtons = document.querySelectorAll(".close-modal");
 const soundToggle = document.getElementById("soundToggle");
 const difficultySelect = document.getElementById("difficultySelect");
+
+const LEVELS = {
+  easy: {
+    name: "Calm River",
+    baseSpeed: 220,
+    maxSpeed: 360,
+    minSpeed: 120,
+    swayScale: 0.55,
+    waveAlpha: 0.12,
+    targetDistance: 500,
+    targetGates: 5,
+    colors: ["#0d6e8a", "#179bb8", "#2ec4d6"],
+    bandColor: "rgba(167, 243, 208, 0.18)",
+  },
+  normal: {
+    name: "Swift River",
+    baseSpeed: 260,
+    maxSpeed: 420,
+    minSpeed: 140,
+    swayScale: 1,
+    waveAlpha: 0.15,
+    targetDistance: 800,
+    targetGates: 8,
+    colors: ["#074b73", "#0d7db8", "#19a1d4"],
+    bandColor: "rgba(56, 189, 248, 0.16)",
+  },
+  hard: {
+    name: "Rapids",
+    baseSpeed: 310,
+    maxSpeed: 480,
+    minSpeed: 160,
+    swayScale: 1.25,
+    waveAlpha: 0.2,
+    targetDistance: 1200,
+    targetGates: 12,
+    colors: ["#053352", "#0b5e8f", "#1480b5"],
+    bandColor: "rgba(186, 230, 253, 0.2)",
+  },
+};
+
+let currentLevel = LEVELS.easy;
+let distanceTraveled = 0;
 
 let width = 0;
 let height = 0;
@@ -82,7 +127,7 @@ function getRiverBounds() {
 // Organic winding river boundary at a given screen Y
 function getRiverAtY(y) {
   const bounds = getRiverBounds();
-  const swayAmp = Math.min(42, bounds.bankWidth * 0.42);
+  const swayAmp = Math.min(42, bounds.bankWidth * 0.42) * currentLevel.swayScale;
   const offset =
     Math.sin((y - player.waterScroll) * 0.0028) * swayAmp +
     Math.cos((y - player.waterScroll) * 0.0014) * (swayAmp * 0.45);
@@ -146,14 +191,19 @@ function createRiverEffects() {
 }
 
 function resetPlayer() {
+  currentLevel = LEVELS[settings.difficulty] || LEVELS.easy;
   const bounds = getRiverBounds();
   player.x = (bounds.left + bounds.right) / 2;
   player.y = height * 0.74;
   player.vx = 0;
+  player.baseSpeed = currentLevel.baseSpeed;
+  player.minSpeed = currentLevel.minSpeed;
+  player.maxSpeed = currentLevel.maxSpeed;
   player.speed = player.baseSpeed;
   player.boostEnergy = 100;
   player.isBoosting = false;
   player.tilt = 0;
+  distanceTraveled = 0;
   playerWake.length = 0;
   createRiverEffects();
 }
@@ -250,6 +300,7 @@ function updatePlaying(dt) {
 
   player.speed += (targetSpeed - player.speed) * Math.min(1, dt * 6);
   player.waterScroll += player.speed * dt;
+  distanceTraveled += (player.speed * dt) / 14;
 
   // Horizontal steering
   const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -471,13 +522,14 @@ function drawMenuBoat(x, y, angle) {
 /* ---------- PLAYING DRAWING (TOP-DOWN RIVER & PLAYER BOAT) ---------- */
 
 function drawRiver() {
-  // Base river water gradient filling the whole background
+  // Base river water gradient filling the whole background (varies by level)
+  const [cEdge, cMid, cCenter] = currentLevel.colors;
   const waterGrad = ctx.createLinearGradient(0, 0, width, 0);
-  waterGrad.addColorStop(0, "#074b73");
-  waterGrad.addColorStop(0.22, "#0d7db8");
-  waterGrad.addColorStop(0.5, "#19a1d4");
-  waterGrad.addColorStop(0.78, "#0d7db8");
-  waterGrad.addColorStop(1, "#074b73");
+  waterGrad.addColorStop(0, cEdge);
+  waterGrad.addColorStop(0.22, cMid);
+  waterGrad.addColorStop(0.5, cCenter);
+  waterGrad.addColorStop(0.78, cMid);
+  waterGrad.addColorStop(1, cEdge);
   ctx.fillStyle = waterGrad;
   ctx.fillRect(0, 0, width, height);
 
@@ -497,7 +549,7 @@ function drawRiver() {
     ctx.lineTo(mid + half, y);
   }
   ctx.closePath();
-  ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+  ctx.fillStyle = currentLevel.bandColor;
   ctx.fill();
 
   // Animated wave bands scrolling down the river
@@ -785,6 +837,33 @@ function drawPlayerBoat() {
 }
 
 function drawPlayingHUD() {
+  // Level objective pill (top center)
+  const dist = Math.min(currentLevel.targetDistance, Math.floor(distanceTraveled));
+  const pillW = 230;
+  const pillX = (width - pillW) / 2;
+  ctx.save();
+  ctx.fillStyle = "rgba(5, 29, 51, 0.62)";
+  ctx.beginPath();
+  ctx.roundRect(pillX, 14, pillW, 44, 12);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(186, 230, 253, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "bold 12px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(currentLevel.name.toUpperCase(), width / 2, 30);
+
+  ctx.fillStyle = "#e0f2fe";
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.fillText(
+    `Distance: ${dist}m / ${currentLevel.targetDistance}m  •  Gates: ${currentLevel.targetGates}`,
+    width / 2,
+    48
+  );
+  ctx.restore();
+
   // Compact speed & boost gauge in top-right corner
   const barW = 150;
   const barH = 12;
@@ -895,7 +974,28 @@ function handleKeyUp(e) {
 }
 
 function setupUI() {
+  // Default to Easy (Calm River)
+  settings.difficulty = "easy";
+  if (difficultySelect) difficultySelect.value = "easy";
+
   playBtn.addEventListener("click", () => {
+    levelModal.classList.remove("hidden");
+  });
+
+  levelCards.forEach((card) => {
+    card.addEventListener("click", () => {
+      levelCards.forEach((c) => c.classList.remove("selected"));
+      card.classList.add("selected");
+      const level = card.getAttribute("data-level");
+      if (level && LEVELS[level]) {
+        settings.difficulty = level;
+        if (difficultySelect) difficultySelect.value = level;
+      }
+    });
+  });
+
+  startLevelBtn.addEventListener("click", () => {
+    levelModal.classList.add("hidden");
     gameState = "playing";
     resetPlayer();
     homeScreen.classList.add("hidden");
@@ -924,7 +1024,7 @@ function setupUI() {
     });
   });
 
-  [instructionsModal, settingsModal].forEach((modal) => {
+  [instructionsModal, settingsModal, levelModal].forEach((modal) => {
     modal.addEventListener("click", (e) => {
       if (e.target === modal) modal.classList.add("hidden");
     });
@@ -936,6 +1036,9 @@ function setupUI() {
 
   difficultySelect.addEventListener("change", (e) => {
     settings.difficulty = e.target.value;
+    levelCards.forEach((card) => {
+      card.classList.toggle("selected", card.getAttribute("data-level") === settings.difficulty);
+    });
   });
 }
 

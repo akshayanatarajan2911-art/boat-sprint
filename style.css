@@ -337,6 +337,115 @@ kbd {
   cursor: pointer;
 }
 
+/* Level Selection */
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 1.5rem;
+}
+
+.level-card {
+  text-align: left;
+  padding: 1rem;
+  border-radius: 14px;
+  background: rgba(5, 29, 51, 0.58);
+  border: 2px solid rgba(186, 230, 253, 0.22);
+  color: #f0f9ff;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.level-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(186, 230, 253, 0.65);
+}
+
+.level-card.selected {
+  background: rgba(14, 78, 122, 0.85);
+  border-color: #ffd166;
+  box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.25);
+}
+
+.level-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 0.55rem;
+}
+
+.level-name {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.level-badge {
+  align-self: flex-start;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.badge-easy {
+  background: rgba(52, 211, 153, 0.22);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.5);
+}
+
+.badge-normal {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+}
+
+.badge-hard {
+  background: rgba(239, 71, 111, 0.22);
+  color: #ff8fa3;
+  border: 1px solid rgba(239, 71, 111, 0.5);
+}
+
+.level-desc {
+  font-size: 0.84rem;
+  line-height: 1.4;
+  color: #e0f2fe;
+  margin-bottom: 0.65rem;
+}
+
+.level-objectives {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: #bae6fd;
+}
+
+.level-objectives li::before {
+  content: "✓ ";
+  color: #ffd166;
+  font-weight: 700;
+}
+
+.level-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.level-actions .close-modal {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .level-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Playing HUD */
 .hud {
   position: fixed;
