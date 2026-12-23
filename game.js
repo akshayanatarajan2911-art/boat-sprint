@@ -115,8 +115,15 @@ const ripples = [];
 const playerWake = [];
 const bankDetails = [];
 const currents = [];
+const obstacles = [];
+const hitParticles = [];
 let currentSpawnTimer = 1.5;
+let obstacleSpawnTimer = 1.1;
 let activeCurrentLabel = "";
+let hullHealth = 3;
+let maxHullHealth = 3;
+let hitCooldown = 0;
+let screenShake = 0;
 
 function getRiverBounds() {
   const bankWidth = Math.max(54, Math.min(140, width * 0.11));
@@ -219,6 +226,68 @@ function spawnCurrent() {
   });
 }
 
+function spawnObstacle() {
+  const y = -90;
+  const r = getRiverAtY(y);
+  const riverW = Math.max(160, r.right - r.left);
+  const roll = Math.random();
+  let type = "rock";
+  let radius = 20;
+  let w = 40;
+  let h = 40;
+
+  if (roll < 0.34) {
+    type = "log";
+    w = 78 + Math.random() * 26;
+    h = 24;
+    radius = 24;
+  } else if (roll < 0.68) {
+    type = "rock";
+    radius = 18 + Math.random() * 10;
+    w = radius * 2;
+    h = radius * 2;
+  } else {
+    type = "barrel";
+    radius = 18;
+    w = 34;
+    h = 40;
+  }
+
+  const pad = Math.max(radius, w * 0.5) + 18;
+  const minX = r.left + pad;
+  const maxX = Math.max(minX, r.right - pad);
+  const x = minX + Math.random() * (maxX - minX);
+
+  obstacles.push({
+    x,
+    y,
+    w,
+    h,
+    radius,
+    type,
+    angle: (Math.random() - 0.5) * 0.5,
+    spin: type === "barrel" ? (Math.random() - 0.5) * 0.6 : (Math.random() - 0.5) * 0.12,
+    phase: Math.random() * Math.PI * 2,
+    hit: false,
+  });
+}
+
+function spawnHitSplash(x, y) {
+  for (let i = 0; i < 16; i++) {
+    const a = (Math.PI * 2 * i) / 16 + Math.random() * 0.25;
+    const spd = 70 + Math.random() * 150;
+    hitParticles.push({
+      x,
+      y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      r: 3 + Math.random() * 5,
+      life: 1,
+      color: i % 3 === 0 ? "#ffd166" : "#e0f7ff",
+    });
+  }
+}
+
 function resetPlayer() {
   currentLevel = LEVELS[settings.difficulty] || LEVELS.easy;
   const bounds = getRiverBounds();
@@ -235,8 +304,14 @@ function resetPlayer() {
   distanceTraveled = 0;
   playerWake.length = 0;
   currents.length = 0;
+  obstacles.length = 0;
+  hitParticles.length = 0;
   currentSpawnTimer = 1.4;
+  obstacleSpawnTimer = 1.2;
   activeCurrentLabel = "";
+  hullHealth = maxHullHealth;
+  hitCooldown = 0;
+  screenShake = 0;
   createRiverEffects();
 }
 
@@ -439,6 +514,69 @@ function updatePlaying(dt) {
         boost: player.isBoosting,
       });
     }
+  }
+
+  // Cooldowns & screen shake decay
+  if (hitCooldown > 0) hitCooldown = Math.max(0, hitCooldown - dt);
+  if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 28);
+
+  // Spawn & update obstacles (floating logs, small rocks, floating barrels)
+  obstacleSpawnTimer -= dt;
+  if (obstacleSpawnTimer <= 0) {
+    spawnObstacle();
+    const minObs =
+      settings.difficulty === "hard" ? 0.85 : settings.difficulty === "normal" ? 1.25 : 1.75;
+    obstacleSpawnTimer = minObs + Math.random() * 0.7;
+  }
+
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+    o.y += player.speed * (o.type === "rock" ? 1 : 0.94) * dt;
+    if (o.type !== "rock") {
+      o.angle += o.spin * dt;
+    }
+
+    // Collision detection against player boat
+    if (!o.hit && hitCooldown <= 0) {
+      let collided = false;
+      if (o.type === "log") {
+        // Horizontal capsule approximation for floating log
+        const dx = Math.abs(player.x - o.x);
+        const dy = Math.abs(player.y - o.y);
+        collided = dx < o.w * 0.44 + 16 && dy < o.h * 0.5 + 32;
+      } else {
+        const dx = player.x - o.x;
+        const dy = player.y - o.y;
+        const dist = Math.hypot(dx, dy);
+        collided = dist < o.radius + 20;
+      }
+
+      if (collided) {
+        o.hit = true;
+        hullHealth = Math.max(0, hullHealth - 1);
+        hitCooldown = 1.25;
+        screenShake = 10;
+        player.speed = Math.max(player.minSpeed, player.speed * 0.55);
+        spawnHitSplash((player.x + o.x) / 2, (player.y + o.y) / 2);
+
+        if (hullHealth <= 0) {
+          gameState = "gameover";
+        }
+      }
+    }
+
+    if (o.y > height + 90) {
+      obstacles.splice(i, 1);
+    }
+  }
+
+  // Update hit splash particles
+  for (let i = hitParticles.length - 1; i >= 0; i--) {
+    const p = hitParticles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt * 2.1;
+    if (p.life <= 0) hitParticles.splice(i, 1);
   }
 
   for (let i = playerWake.length - 1; i >= 0; i--) {
@@ -845,6 +983,133 @@ function drawCurrents() {
   }
 }
 
+function drawObstacles() {
+  for (const o of obstacles) {
+    ctx.save();
+    ctx.translate(o.x, o.y);
+    const bob = o.type === "rock" ? 0 : Math.sin(elapsed * 4 + o.phase) * 2;
+    ctx.translate(0, bob);
+    ctx.rotate(o.angle);
+
+    if (o.type === "log") {
+      // Water ripple around log
+      ctx.strokeStyle = "rgba(224, 247, 255, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-o.w / 2 - 4, -o.h / 2 - 3, o.w + 8, o.h + 6, 12);
+      ctx.stroke();
+
+      // Shadow
+      ctx.fillStyle = "rgba(3, 24, 46, 0.35)";
+      ctx.beginPath();
+      ctx.roundRect(-o.w / 2, -o.h / 2 + 5, o.w, o.h, 10);
+      ctx.fill();
+
+      // Wooden bark body
+      ctx.fillStyle = "#6f4518";
+      ctx.beginPath();
+      ctx.roundRect(-o.w / 2, -o.h / 2, o.w, o.h, 10);
+      ctx.fill();
+      ctx.strokeStyle = "#4a2c0f";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Bark grain lines
+      ctx.strokeStyle = "#8b5a2b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-o.w * 0.32, -4);
+      ctx.lineTo(o.w * 0.28, -4);
+      ctx.moveTo(-o.w * 0.25, 4);
+      ctx.lineTo(o.w * 0.3, 4);
+      ctx.stroke();
+
+      // Cut end rings
+      ctx.fillStyle = "#d4a373";
+      ctx.beginPath();
+      ctx.ellipse(-o.w / 2 + 6, 0, 5, o.h * 0.44, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#8b5a2b";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    } else if (o.type === "rock") {
+      // Water foam ring
+      ctx.strokeStyle = "rgba(224, 247, 255, 0.5)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, o.radius + 4 + Math.sin(elapsed * 4 + o.phase) * 1.2, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Shadow
+      ctx.fillStyle = "rgba(3, 24, 46, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(2, 4, o.radius, o.radius * 0.85, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Jagged rock polygon
+      ctx.fillStyle = "#64748b";
+      ctx.beginPath();
+      ctx.moveTo(-o.radius * 0.9, -o.radius * 0.2);
+      ctx.lineTo(-o.radius * 0.45, -o.radius * 0.9);
+      ctx.lineTo(o.radius * 0.45, -o.radius * 0.85);
+      ctx.lineTo(o.radius * 0.95, -o.radius * 0.1);
+      ctx.lineTo(o.radius * 0.7, o.radius * 0.8);
+      ctx.lineTo(-o.radius * 0.3, o.radius * 0.9);
+      ctx.lineTo(-o.radius * 0.85, o.radius * 0.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Rock highlight facet
+      ctx.fillStyle = "#94a3b8";
+      ctx.beginPath();
+      ctx.moveTo(-o.radius * 0.5, -o.radius * 0.2);
+      ctx.lineTo(-o.radius * 0.2, -o.radius * 0.7);
+      ctx.lineTo(o.radius * 0.4, -o.radius * 0.55);
+      ctx.lineTo(o.radius * 0.2, 0);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Floating barrel
+      ctx.strokeStyle = "rgba(224, 247, 255, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, o.w * 0.62, o.h * 0.62, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Barrel body
+      ctx.fillStyle = "#b45309";
+      ctx.beginPath();
+      ctx.roundRect(-o.w / 2, -o.h / 2, o.w, o.h, 8);
+      ctx.fill();
+      ctx.strokeStyle = "#78350f";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Metal hoops
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(-o.w / 2 + 1, -o.h * 0.26, o.w - 2, 4);
+      ctx.fillRect(-o.w / 2 + 1, o.h * 0.16, o.w - 2, 4);
+
+      // Warning stripe / top band
+      ctx.fillStyle = "#ef476f";
+      ctx.fillRect(-o.w / 2 + 2, -4, o.w - 4, 8);
+    }
+
+    ctx.restore();
+  }
+}
+
+function drawHitParticles() {
+  for (const p of hitParticles) {
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawPlayerWake() {
   for (const p of playerWake) {
     const color = p.boost
@@ -859,6 +1124,9 @@ function drawPlayerWake() {
 
 function drawPlayerBoat() {
   ctx.save();
+  if (hitCooldown > 0 && Math.floor(elapsed * 16) % 2 === 0) {
+    ctx.globalAlpha = 0.5;
+  }
   ctx.translate(player.x, player.y);
   ctx.rotate(player.tilt);
 
@@ -1063,6 +1331,24 @@ function drawPlayingHUD() {
   ctx.fillStyle = "rgba(224, 242, 254, 0.85)";
   ctx.font = "600 10px system-ui, sans-serif";
   ctx.fillText("BOOST (SPACE)", x, y + 39);
+
+  // Hull health indicator below menu button
+  ctx.fillStyle = "rgba(5, 29, 51, 0.6)";
+  ctx.beginPath();
+  ctx.roundRect(20, 62, 126, 32, 10);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(186, 230, 253, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = "#e0f2fe";
+  ctx.font = "bold 12px system-ui, sans-serif";
+  ctx.fillText("HULL:", 32, 82);
+  for (let i = 0; i < maxHullHealth; i++) {
+    ctx.fillStyle = i < hullHealth ? "#ef476f" : "rgba(255,255,255,0.2)";
+    ctx.beginPath();
+    ctx.arc(84 + i * 20, 78, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 
   if (gameState === "paused") {
@@ -1076,6 +1362,21 @@ function drawPlayingHUD() {
     ctx.fillStyle = "#e0f2fe";
     ctx.font = "600 16px system-ui, sans-serif";
     ctx.fillText("Press P or Esc to resume", width / 2, height / 2 + 28);
+  } else if (gameState === "gameover") {
+    ctx.fillStyle = "rgba(3, 22, 40, 0.65)";
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "#ff8fa3";
+    ctx.font = "900 46px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("HULL DAMAGED!", width / 2, height / 2 - 22);
+    ctx.fillStyle = "#e0f2fe";
+    ctx.font = "600 17px system-ui, sans-serif";
+    ctx.fillText(
+      `Distance: ${Math.floor(distanceTraveled)}m  •  Press Enter to Retry`,
+      width / 2,
+      height / 2 + 24
+    );
   }
 }
 
@@ -1091,10 +1392,19 @@ function draw() {
     drawWaveLayer(height * 0.65, 14, 150, 2.8, "rgba(7, 62, 102, 0.86)", "rgba(224, 247, 255, 0.35)");
     drawWaveLayer(height * 0.77, 16, 190, 3.2, "rgba(5, 42, 74, 0.92)", "rgba(186, 230, 253, 0.22)");
   } else {
+    ctx.save();
+    if (screenShake > 0) {
+      const sx = (Math.random() - 0.5) * screenShake;
+      const sy = (Math.random() - 0.5) * screenShake;
+      ctx.translate(sx, sy);
+    }
     drawRiver();
     drawCurrents();
+    drawObstacles();
     drawPlayerWake();
     drawPlayerBoat();
+    drawHitParticles();
+    ctx.restore();
     drawPlayingHUD();
   }
 }
@@ -1122,6 +1432,10 @@ function handleKeyDown(e) {
   if (code === "KeyP" || code === "Escape") {
     if (gameState === "playing") gameState = "paused";
     else if (gameState === "paused") gameState = "playing";
+  }
+  if (code === "Enter" && gameState === "gameover") {
+    gameState = "playing";
+    resetPlayer();
   }
 }
 
