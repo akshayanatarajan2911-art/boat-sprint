@@ -147,11 +147,16 @@ const bankDetails = [];
 const currents = [];
 const obstacles = [];
 const gates = [];
+const powerups = [];
 const hitParticles = [];
 const floatingTexts = [];
+const pickupRings = [];
 let currentSpawnTimer = 1.5;
 let obstacleSpawnTimer = 1.1;
 let gateSpawnTimer = 2.6;
+let powerupSpawnTimer = 4.2;
+let speedBoostTimer = 0;
+let hasShield = false;
 let gatesPassed = 0;
 let score = 0;
 let levelTime = 0;
@@ -406,6 +411,39 @@ function spawnGate() {
   });
 }
 
+function spawnPowerup() {
+  const y = -60;
+  const r = getRiverAtY(y);
+  const minX = r.left + 38;
+  const maxX = Math.max(minX, r.right - 38);
+  const types = ["speed", "shield", "bonus"];
+  const type = types[Math.floor(Math.random() * types.length)];
+  powerups.push({
+    x: minX + Math.random() * (maxX - minX),
+    y,
+    radius: 18,
+    type,
+    phase: Math.random() * Math.PI * 2,
+  });
+}
+
+function spawnPickupEffect(x, y, color) {
+  pickupRings.push({ x, y, r: 16, maxR: 72, color, life: 1 });
+  for (let i = 0; i < 14; i++) {
+    const a = (Math.PI * 2 * i) / 14 + Math.random() * 0.2;
+    const spd = 80 + Math.random() * 140;
+    hitParticles.push({
+      x,
+      y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      r: 3 + Math.random() * 4,
+      life: 1,
+      color,
+    });
+  }
+}
+
 function resetPlayer() {
   currentLevel = LEVELS[settings.difficulty] || LEVELS.easy;
   const bounds = getRiverBounds();
@@ -424,11 +462,16 @@ function resetPlayer() {
   currents.length = 0;
   obstacles.length = 0;
   gates.length = 0;
+  powerups.length = 0;
   hitParticles.length = 0;
   floatingTexts.length = 0;
+  pickupRings.length = 0;
   currentSpawnTimer = 1.4;
   obstacleSpawnTimer = 1.2;
   gateSpawnTimer = 2.4;
+  powerupSpawnTimer = 4.2;
+  speedBoostTimer = 0;
+  hasShield = false;
   gatesPassed = 0;
   score = 0;
   levelTime = 0;
@@ -528,6 +571,9 @@ function updatePlaying(dt) {
     player.boostEnergy = Math.min(100, player.boostEnergy + 16 * dt);
   }
 
+  // Temporary speed boost power-up timer
+  if (speedBoostTimer > 0) speedBoostTimer = Math.max(0, speedBoostTimer - dt);
+
   // Gradual difficulty ramp as the player progresses toward the finish line
   const progress = Math.min(1, distanceTraveled / Math.max(1, currentLevel.targetDistance));
   const rampSpeed = progress * 55;
@@ -535,7 +581,7 @@ function updatePlaying(dt) {
   let targetSpeed = player.baseSpeed + rampSpeed;
   if (keys.up) targetSpeed = player.maxSpeed + rampSpeed;
   else if (keys.down) targetSpeed = player.minSpeed;
-  if (player.isBoosting) targetSpeed += player.boostBonus;
+  if (player.isBoosting || speedBoostTimer > 0) targetSpeed += player.boostBonus;
 
   // Spawn and update water currents
   currentSpawnTimer -= dt;
@@ -757,14 +803,27 @@ function updatePlaying(dt) {
 
       if (collided) {
         o.hit = true;
-        hullHealth = Math.max(0, hullHealth - 1);
-        hitCooldown = 1.25;
-        screenShake = 10;
-        player.speed = Math.max(player.minSpeed, player.speed * 0.55);
-        spawnHitSplash((player.x + o.x) / 2, (player.y + o.y) / 2);
+        if (hasShield) {
+          hasShield = false;
+          hitCooldown = 0.8;
+          spawnPickupEffect(player.x, player.y, "#38bdf8");
+          floatingTexts.push({
+            x: player.x,
+            y: player.y - 46,
+            text: "SHIELD SAVED!",
+            color: "#7dd3fc",
+            life: 1,
+          });
+        } else {
+          hullHealth = Math.max(0, hullHealth - 1);
+          hitCooldown = 1.25;
+          screenShake = 10;
+          player.speed = Math.max(player.minSpeed, player.speed * 0.55);
+          spawnHitSplash((player.x + o.x) / 2, (player.y + o.y) / 2);
 
-        if (hullHealth <= 0) {
-          gameState = "gameover";
+          if (hullHealth <= 0) {
+            gameState = "gameover";
+          }
         }
       }
     }
@@ -848,20 +907,33 @@ function updatePlaying(dt) {
         if (g.kind === "timed") score += 50;
       } else if (hitCooldown <= 0) {
         g.state = "hit";
-        hullHealth = Math.max(0, hullHealth - 1);
-        hitCooldown = 1.25;
-        screenShake = 10;
-        player.speed = Math.max(player.minSpeed, player.speed * 0.6);
-        spawnHitSplash(player.x, g.y);
-        floatingTexts.push({
-          x: player.x,
-          y: player.y - 46,
-          text: g.isOpen ? "GATE HIT!" : "GATE CLOSED!",
-          color: "#ff8fa3",
-          life: 1,
-        });
-        if (hullHealth <= 0) {
-          gameState = "gameover";
+        if (hasShield) {
+          hasShield = false;
+          hitCooldown = 0.8;
+          spawnPickupEffect(player.x, player.y, "#38bdf8");
+          floatingTexts.push({
+            x: player.x,
+            y: player.y - 46,
+            text: "SHIELD SAVED!",
+            color: "#7dd3fc",
+            life: 1,
+          });
+        } else {
+          hullHealth = Math.max(0, hullHealth - 1);
+          hitCooldown = 1.25;
+          screenShake = 10;
+          player.speed = Math.max(player.minSpeed, player.speed * 0.6);
+          spawnHitSplash(player.x, g.y);
+          floatingTexts.push({
+            x: player.x,
+            y: player.y - 46,
+            text: g.isOpen ? "GATE HIT!" : "GATE CLOSED!",
+            color: "#ff8fa3",
+            life: 1,
+          });
+          if (hullHealth <= 0) {
+            gameState = "gameover";
+          }
         }
       }
     }
@@ -869,6 +941,47 @@ function updatePlaying(dt) {
     if (g.y > height + 90) {
       gates.splice(i, 1);
     }
+  }
+
+  // Spawn & update power-ups (speed boost, protective shield, score bonus)
+  powerupSpawnTimer -= dt;
+  if (powerupSpawnTimer <= 0) {
+    spawnPowerup();
+    powerupSpawnTimer = 5.5 + Math.random() * 3.5;
+  }
+
+  for (let i = powerups.length - 1; i >= 0; i--) {
+    const p = powerups[i];
+    p.y += player.speed * 0.9 * dt;
+    const dx = player.x - p.x;
+    const dy = player.y - p.y;
+    if (Math.hypot(dx, dy) < p.radius + 26) {
+      if (p.type === "speed") {
+        speedBoostTimer = 4;
+        player.boostEnergy = 100;
+        spawnPickupEffect(p.x, p.y, "#34d399");
+        floatingTexts.push({ x: p.x, y: p.y - 24, text: "SPEED BOOST!", color: "#6ee7b7", life: 1 });
+      } else if (p.type === "shield") {
+        hasShield = true;
+        spawnPickupEffect(p.x, p.y, "#38bdf8");
+        floatingTexts.push({ x: p.x, y: p.y - 24, text: "SHIELD ON!", color: "#7dd3fc", life: 1 });
+      } else {
+        score += 250;
+        spawnPickupEffect(p.x, p.y, "#ffd166");
+        floatingTexts.push({ x: p.x, y: p.y - 24, text: "+250 BONUS!", color: "#ffe08a", life: 1 });
+      }
+      powerups.splice(i, 1);
+      continue;
+    }
+    if (p.y > height + 60) powerups.splice(i, 1);
+  }
+
+  // Update expanding pickup rings
+  for (let i = pickupRings.length - 1; i >= 0; i--) {
+    const ring = pickupRings[i];
+    ring.r += (ring.maxR - ring.r) * Math.min(1, dt * 8);
+    ring.life -= dt * 2.2;
+    if (ring.life <= 0) pickupRings.splice(i, 1);
   }
 
   // Update floating feedback texts
@@ -1658,6 +1771,57 @@ function drawGates() {
   }
 }
 
+function drawPowerups() {
+  for (const p of powerups) {
+    ctx.save();
+    ctx.translate(p.x, p.y + Math.sin(elapsed * 5 + p.phase) * 4);
+    const pulse = 1 + Math.sin(elapsed * 7 + p.phase) * 0.08;
+    ctx.scale(pulse, pulse);
+
+    const glow =
+      p.type === "speed"
+        ? "rgba(52, 211, 153, 0.32)"
+        : p.type === "shield"
+        ? "rgba(56, 189, 248, 0.32)"
+        : "rgba(255, 209, 102, 0.35)";
+    const fill =
+      p.type === "speed" ? "#10b981" : p.type === "shield" ? "#0ea5e9" : "#f59e0b";
+
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius + 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 15px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const icon = p.type === "speed" ? "⚡" : p.type === "shield" ? "🛡" : "★";
+    ctx.fillText(icon, 0, 1);
+
+    ctx.restore();
+  }
+
+  for (const ring of pickupRings) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, ring.life);
+    ctx.strokeStyle = ring.color;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function drawFloatingTexts() {
   ctx.save();
   ctx.font = "900 18px system-ui, sans-serif";
@@ -1819,6 +1983,17 @@ function drawPlayerBoat() {
   ctx.fillStyle = "#94a3b8";
   ctx.fillRect(-12, 40, 6, 3);
   ctx.fillRect(6, 40, 6, 3);
+
+  // Protective shield bubble overlay
+  if (hasShield) {
+    ctx.strokeStyle = "rgba(125, 211, 252, 0.9)";
+    ctx.fillStyle = "rgba(56, 189, 248, 0.18)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 34, 56 + Math.sin(elapsed * 8) * 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
 
   ctx.restore();
 }
@@ -1986,6 +2161,7 @@ function draw() {
     drawFinishLine();
     drawGates();
     drawObstacles();
+    drawPowerups();
     drawPlayerWake();
     drawPlayerBoat();
     drawHitParticles();
