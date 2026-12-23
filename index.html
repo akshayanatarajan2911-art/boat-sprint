@@ -8,6 +8,61 @@
 </head>
 <body>
   <canvas id="gameCanvas"></canvas>
+
+  <!-- Home Screen UI -->
+  <div id="homeScreen" class="overlay">
+    <div class="hero">
+      <div class="badge">HIGH-SPEED WATER RACE</div>
+      <h1 class="title">BOAT <span>SPRINT</span></h1>
+      <p class="subtitle">Ride the waves, dodge obstacles, and sprint to the finish.</p>
+    </div>
+
+    <div class="menu-buttons">
+      <button id="playBtn" class="btn btn-primary" type="button">Play</button>
+      <button id="instructionsBtn" class="btn btn-secondary" type="button">Instructions</button>
+      <button id="settingsBtn" class="btn btn-secondary" type="button">Settings</button>
+    </div>
+  </div>
+
+  <!-- Instructions Modal -->
+  <div id="instructionsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="instructionsTitle">
+    <div class="modal-card">
+      <h2 id="instructionsTitle">Instructions</h2>
+      <ul class="instructions-list">
+        <li>Use <strong>Left / Right</strong> or <strong>A / D</strong> to steer your boat.</li>
+        <li>Dodge rocks, buoys, and floating logs to keep your sprint alive.</li>
+        <li>Collect golden coins and speed boosts for a higher score.</li>
+        <li>Survive as long as possible as the current speeds up.</li>
+      </ul>
+      <button class="btn btn-primary close-modal" data-target="instructionsModal" type="button">Got It</button>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card">
+      <h2 id="settingsTitle">Settings</h2>
+      <div class="setting-row">
+        <label for="soundToggle">Sound Effects</label>
+        <input id="soundToggle" type="checkbox" checked>
+      </div>
+      <div class="setting-row">
+        <label for="difficultySelect">Difficulty</label>
+        <select id="difficultySelect">
+          <option value="easy">Easy</option>
+          <option value="normal" selected>Normal</option>
+          <option value="hard">Hard</option>
+        </select>
+      </div>
+      <button class="btn btn-primary close-modal" data-target="settingsModal" type="button">Save &amp; Close</button>
+    </div>
+  </div>
+
+  <!-- Minimal Playing HUD -->
+  <div id="hud" class="hud hidden">
+    <button id="menuBtn" class="btn btn-small" type="button">Menu</button>
+  </div>
+
   <script src="game.js"></script>
 </body>
 </html>
