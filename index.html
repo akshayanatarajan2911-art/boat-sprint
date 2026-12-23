@@ -26,15 +26,74 @@
 
   <!-- Instructions Modal -->
   <div id="instructionsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="instructionsTitle">
-    <div class="modal-card">
+    <div class="modal-card modal-card-wide">
       <h2 id="instructionsTitle">Instructions</h2>
-      <ul class="instructions-list">
-        <li>Use <strong>Left / Right</strong> or <strong>A / D</strong> to steer your boat.</li>
-        <li>Dodge rocks, buoys, and floating logs to keep your sprint alive.</li>
-        <li>Collect golden coins and speed boosts for a higher score.</li>
-        <li>Survive as long as possible as the current speeds up.</li>
-      </ul>
-      <button class="btn btn-primary close-modal" data-target="instructionsModal" type="button">Got It</button>
+
+      <div class="instructions-section">
+        <h3>Boat Controls</h3>
+        <p class="section-desc">
+          Guide your racing boat down the river, stay centered in the channel, and react quickly to changing water conditions. Use boost carefully to pass through gates at high speed.
+        </p>
+
+        <div class="controls-grid">
+          <div class="control-item">
+            <div class="keys">
+              <kbd>A</kbd> / <kbd>&larr;</kbd>
+            </div>
+            <span>Steer Left</span>
+          </div>
+          <div class="control-item">
+            <div class="keys">
+              <kbd>D</kbd> / <kbd>&rarr;</kbd>
+            </div>
+            <span>Steer Right</span>
+          </div>
+          <div class="control-item">
+            <div class="keys">
+              <kbd>W</kbd> / <kbd>&uarr;</kbd>
+            </div>
+            <span>Accelerate</span>
+          </div>
+          <div class="control-item">
+            <div class="keys">
+              <kbd>S</kbd> / <kbd>&darr;</kbd>
+            </div>
+            <span>Brake / Slow</span>
+          </div>
+          <div class="control-item">
+            <div class="keys">
+              <kbd>Space</kbd>
+            </div>
+            <span>Speed Boost</span>
+          </div>
+          <div class="control-item">
+            <div class="keys">
+              <kbd>P</kbd> / <kbd>Esc</kbd>
+            </div>
+            <span>Pause Game</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="instructions-section">
+        <h3>River Elements</h3>
+        <div class="elements-list">
+          <div class="element-card">
+            <span class="element-tag tag-obstacle">Obstacles</span>
+            <p>Rocks, floating logs, and buoys block your path. Hitting them slows you down and damages your hull—steer around them to keep your sprint alive.</p>
+          </div>
+          <div class="element-card">
+            <span class="element-tag tag-current">Currents</span>
+            <p>Swirling water streams push your boat sideways or pull you forward. Ride forward currents for extra speed and counter sideways drift by steering against them.</p>
+          </div>
+          <div class="element-card">
+            <span class="element-tag tag-gate">Gates</span>
+            <p>Pass between pairs of glowing buoys to earn bonus points and keep your combo multiplier climbing. Missing a gate resets your streak.</p>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn btn-secondary close-modal" data-target="instructionsModal" type="button">&larr; Back</button>
     </div>
   </div>
 
