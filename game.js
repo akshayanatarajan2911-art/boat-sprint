@@ -114,6 +114,9 @@ const flowLines = [];
 const ripples = [];
 const playerWake = [];
 const bankDetails = [];
+const currents = [];
+let currentSpawnTimer = 1.5;
+let activeCurrentLabel = "";
 
 function getRiverBounds() {
   const bankWidth = Math.max(54, Math.min(140, width * 0.11));
@@ -190,6 +193,32 @@ function createRiverEffects() {
   }
 }
 
+function spawnCurrent() {
+  const y = -220;
+  const r = getRiverAtY(y);
+  const riverW = Math.max(160, r.right - r.left);
+  const types = ["boost", "left", "right"];
+  const type = types[Math.floor(Math.random() * types.length)];
+  const zoneW = Math.min(riverW * 0.42, 95 + Math.random() * 55);
+  const zoneH = 170 + Math.random() * 110;
+  const minX = r.left + 16;
+  const maxX = Math.max(minX, r.right - zoneW - 16);
+  const x = minX + Math.random() * (maxX - minX);
+
+  const strengthScale =
+    settings.difficulty === "easy" ? 0.65 : settings.difficulty === "hard" ? 1.3 : 1;
+
+  currents.push({
+    x,
+    y,
+    w: zoneW,
+    h: zoneH,
+    type, // "boost" | "left" | "right"
+    force: (type === "boost" ? 150 : 145) * strengthScale,
+    phase: Math.random() * Math.PI * 2,
+  });
+}
+
 function resetPlayer() {
   currentLevel = LEVELS[settings.difficulty] || LEVELS.easy;
   const bounds = getRiverBounds();
@@ -205,6 +234,9 @@ function resetPlayer() {
   player.tilt = 0;
   distanceTraveled = 0;
   playerWake.length = 0;
+  currents.length = 0;
+  currentSpawnTimer = 1.4;
+  activeCurrentLabel = "";
   createRiverEffects();
 }
 
@@ -298,14 +330,51 @@ function updatePlaying(dt) {
   else if (keys.down) targetSpeed = player.minSpeed;
   if (player.isBoosting) targetSpeed += player.boostBonus;
 
-  player.speed += (targetSpeed - player.speed) * Math.min(1, dt * 6);
+  // Spawn and update water currents
+  currentSpawnTimer -= dt;
+  if (currentSpawnTimer <= 0) {
+    spawnCurrent();
+    const minInterval = settings.difficulty === "hard" ? 2.1 : settings.difficulty === "normal" ? 2.8 : 3.6;
+    currentSpawnTimer = minInterval + Math.random() * 1.4;
+  }
+
+  let currentPushX = 0;
+  let currentBoost = 0;
+  activeCurrentLabel = "";
+
+  for (let i = currents.length - 1; i >= 0; i--) {
+    const c = currents[i];
+    c.y += player.speed * 0.92 * dt;
+
+    // Check if player boat is inside this current zone
+    const insideX = player.x > c.x - 10 && player.x < c.x + c.w + 10;
+    const insideY = player.y > c.y - 20 && player.y < c.y + c.h + 20;
+    if (insideX && insideY) {
+      if (c.type === "left") {
+        currentPushX -= c.force;
+        activeCurrentLabel = "CURRENT: PUSH LEFT ◄";
+      } else if (c.type === "right") {
+        currentPushX += c.force;
+        activeCurrentLabel = "CURRENT: PUSH RIGHT ►";
+      } else {
+        currentBoost += c.force;
+        activeCurrentLabel = "CURRENT: SPEED BOOST ▲";
+      }
+    }
+
+    if (c.y > height + 80) {
+      currents.splice(i, 1);
+    }
+  }
+
+  player.speed += (targetSpeed + currentBoost - player.speed) * Math.min(1, dt * 6);
   player.waterScroll += player.speed * dt;
   distanceTraveled += (player.speed * dt) / 14;
 
-  // Horizontal steering
+  // Horizontal steering + current push
   const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   const maxLateral = 320 + (player.isBoosting ? 80 : 0);
-  const targetVx = steerInput * maxLateral;
+  const targetVx = steerInput * maxLateral + currentPushX;
   player.vx += (targetVx - player.vx) * Math.min(1, dt * 10);
   player.x += player.vx * dt;
 
@@ -699,6 +768,83 @@ function drawRiver() {
   }
 }
 
+function drawCurrents() {
+  for (const c of currents) {
+    ctx.save();
+
+    // Rounded glowing current lane
+    ctx.beginPath();
+    ctx.roundRect(c.x, c.y, c.w, c.h, 24);
+    if (c.type === "boost") {
+      ctx.fillStyle = "rgba(56, 242, 194, 0.2)";
+      ctx.strokeStyle = "rgba(110, 255, 215, 0.65)";
+    } else {
+      ctx.fillStyle = "rgba(125, 211, 252, 0.2)";
+      ctx.strokeStyle = "rgba(186, 236, 255, 0.65)";
+    }
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -elapsed * 42;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Clip animated chevron arrows inside the zone
+    ctx.clip();
+    const cx = c.x + c.w / 2;
+    const cy = c.y + c.h / 2;
+
+    if (c.type === "boost") {
+      // Forward (upward) animated chevrons
+      const spacing = 42;
+      const shift = (elapsed * 75) % spacing;
+      ctx.strokeStyle = "rgba(209, 255, 240, 0.85)";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (let y = c.y + c.h - shift; y > c.y - spacing; y -= spacing) {
+        ctx.beginPath();
+        ctx.moveTo(cx - 22, y + 12);
+        ctx.lineTo(cx, y - 8);
+        ctx.lineTo(cx + 22, y + 12);
+        ctx.stroke();
+      }
+    } else {
+      // Sideways animated chevrons pointing left or right
+      const dir = c.type === "right" ? 1 : -1;
+      const spacing = 36;
+      const shift = (elapsed * 68) % spacing;
+      ctx.strokeStyle = "rgba(224, 247, 255, 0.85)";
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (let row = c.y + 34; row < c.y + c.h - 14; row += 44) {
+        for (let x = c.x - spacing; x < c.x + c.w + spacing; x += spacing) {
+          const ax = x + dir * shift;
+          ctx.beginPath();
+          ctx.moveTo(ax - dir * 10, row - 11);
+          ctx.lineTo(ax + dir * 6, row);
+          ctx.lineTo(ax - dir * 10, row + 11);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Small label badge at the bottom/top center for clarity
+    ctx.fillStyle = "rgba(5, 29, 51, 0.65)";
+    ctx.beginPath();
+    ctx.roundRect(cx - 34, c.y + 10, 68, 18, 9);
+    ctx.fill();
+    ctx.fillStyle = c.type === "boost" ? "#6ee7b7" : "#bae6fd";
+    ctx.font = "bold 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(c.type === "boost" ? "BOOST" : c.type === "left" ? "◄ DRIFT" : "DRIFT ►", cx, c.y + 19);
+
+    ctx.restore();
+  }
+}
+
 function drawPlayerWake() {
   for (const p of playerWake) {
     const color = p.boost
@@ -862,6 +1008,20 @@ function drawPlayingHUD() {
     width / 2,
     48
   );
+
+  // Active current indicator badge when riding a current
+  if (activeCurrentLabel) {
+    ctx.fillStyle = "rgba(6, 78, 59, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(width / 2 - 105, 66, 210, 26, 999);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(110, 231, 183, 0.7)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = "#ecfdf5";
+    ctx.font = "bold 11px system-ui, sans-serif";
+    ctx.fillText(activeCurrentLabel, width / 2, 83);
+  }
   ctx.restore();
 
   // Compact speed & boost gauge in top-right corner
@@ -932,6 +1092,7 @@ function draw() {
     drawWaveLayer(height * 0.77, 16, 190, 3.2, "rgba(5, 42, 74, 0.92)", "rgba(186, 230, 253, 0.22)");
   } else {
     drawRiver();
+    drawCurrents();
     drawPlayerWake();
     drawPlayerBoat();
     drawPlayingHUD();
