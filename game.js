@@ -317,46 +317,54 @@ function spawnCurrent() {
   });
 }
 
-function spawnObstacle() {
-  const y = -90;
+function spawnObstacle(forcedType, customX, customY) {
+  const y = customY !== undefined ? customY : -90;
   const r = getRiverAtY(y);
   const roll = Math.random();
-  let type = "rock";
+  let type = forcedType || "rock";
   let radius = 20;
   let w = 40;
   let h = 40;
   let vx = 0;
 
-  if (roll < 0.2) {
-    type = "log";
+  if (!forcedType) {
+    if (roll < 0.16) type = "log";
+    else if (roll < 0.28) type = "largeLog";
+    else if (roll < 0.42) type = "rock";
+    else if (roll < 0.56) type = "barrel";
+    else if (roll < 0.69) type = "tire";
+    else if (roll < 0.84) type = "movingRock";
+    else type = "barrier";
+  }
+
+  if (type === "log") {
     w = 78 + Math.random() * 26;
     h = 24;
     radius = 24;
-  } else if (roll < 0.36) {
-    type = "rock";
+  } else if (type === "largeLog") {
+    w = 132 + Math.random() * 34;
+    h = 34;
+    radius = 34;
+  } else if (type === "rock") {
     radius = 18 + Math.random() * 10;
     w = radius * 2;
     h = radius * 2;
-  } else if (roll < 0.54) {
-    type = "barrel";
+  } else if (type === "barrel") {
     radius = 18;
     w = 34;
     h = 40;
     vx = (Math.random() < 0.5 ? -1 : 1) * (40 + Math.random() * 45);
-  } else if (roll < 0.7) {
-    type = "tire";
+  } else if (type === "tire") {
     radius = 21;
     w = 42;
     h = 42;
     vx = (Math.random() - 0.5) * 30;
-  } else if (roll < 0.85) {
-    type = "movingRock";
+  } else if (type === "movingRock") {
     radius = 20 + Math.random() * 6;
     w = radius * 2;
     h = radius * 2;
-    vx = (Math.random() < 0.5 ? -1 : 1) * (settings.difficulty === "hard" ? 115 : 80);
-  } else {
-    type = "barrier";
+    vx = (Math.random() < 0.5 ? -1 : 1) * (settings.difficulty === "hard" ? 165 : 90);
+  } else if (type === "barrier") {
     w = 104 + Math.random() * 24;
     h = 18;
     radius = w * 0.48;
@@ -365,7 +373,7 @@ function spawnObstacle() {
   const pad = Math.max(radius, w * 0.5) + 18;
   const minX = r.left + pad;
   const maxX = Math.max(minX, r.right - pad);
-  const x = minX + Math.random() * (maxX - minX);
+  const x = customX !== undefined ? Math.max(minX, Math.min(maxX, customX)) : minX + Math.random() * (maxX - minX);
 
   obstacles.push({
     x,
@@ -378,7 +386,7 @@ function spawnObstacle() {
     angle: (Math.random() - 0.5) * 0.5,
     spin:
       type === "barrier"
-        ? (Math.random() < 0.5 ? 1 : -1) * (settings.difficulty === "hard" ? 2.1 : 1.45)
+        ? (Math.random() < 0.5 ? 1 : -1) * (settings.difficulty === "hard" ? 2.4 : 1.55)
         : type === "barrel"
         ? (Math.random() - 0.5) * 0.9
         : type === "tire"
@@ -806,17 +814,34 @@ function updatePlaying(dt) {
   if (hitCooldown > 0) hitCooldown = Math.max(0, hitCooldown - dt);
   if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 28);
 
-  // Spawn & update obstacles (multiple obstacle combinations as difficulty ramps up)
+  // Spawn & update obstacles (multiple obstacle combinations, dual rotating barriers, sudden pop-ups)
   obstacleSpawnTimer -= dt;
   if (obstacleSpawnTimer <= 0) {
-    spawnObstacle();
-    if (progress > 0.35 && Math.random() < (settings.difficulty === "easy" ? 0.25 : 0.5)) {
+    const comboRoll = Math.random();
+    if (settings.difficulty === "hard" && comboRoll < 0.22) {
+      // Multiple rotating barriers side-by-side
+      const r = getRiverAtY(-90);
+      const mid = (r.left + r.right) / 2;
+      spawnObstacle("barrier", mid - 95, -90);
+      spawnObstacle("barrier", mid + 95, -130);
+    } else if (settings.difficulty !== "easy" && comboRoll < 0.4) {
+      // Sudden obstacle appearance mid-river
+      const popY = height * 0.24 + Math.random() * (height * 0.14);
+      const r = getRiverAtY(popY);
+      const popX = r.left + 60 + Math.random() * Math.max(40, r.right - r.left - 120);
+      spawnObstacle(Math.random() < 0.5 ? "rock" : "barrel", popX, popY);
+      pickupRings.push({ x: popX, y: popY, r: 10, maxR: 54, color: "#ff8fa3", life: 0.9 });
+      floatingTexts.push({ x: popX, y: popY - 26, text: "WATCH OUT!", color: "#ff8fa3", life: 0.85 });
+    } else {
       spawnObstacle();
+      if (progress > 0.3 && Math.random() < (settings.difficulty === "easy" ? 0.25 : 0.55)) {
+        spawnObstacle();
+      }
     }
     const baseMinObs =
-      settings.difficulty === "hard" ? 0.85 : settings.difficulty === "normal" ? 1.25 : 1.75;
-    const minObs = Math.max(0.55, baseMinObs - progress * 0.35);
-    obstacleSpawnTimer = minObs + Math.random() * 0.55;
+      settings.difficulty === "hard" ? 0.82 : settings.difficulty === "normal" ? 1.2 : 1.75;
+    const minObs = Math.max(0.52, baseMinObs - progress * 0.35);
+    obstacleSpawnTimer = minObs + Math.random() * 0.5;
   }
 
   for (let i = obstacles.length - 1; i >= 0; i--) {
@@ -843,7 +868,7 @@ function updatePlaying(dt) {
     // Collision detection against player boat
     if (!o.hit && hitCooldown <= 0) {
       let collided = false;
-      if (o.type === "log") {
+      if (o.type === "log" || o.type === "largeLog") {
         const dx = Math.abs(player.x - o.x);
         const dy = Math.abs(player.y - o.y);
         collided = dx < o.w * 0.44 + 16 && dy < o.h * 0.5 + 32;
@@ -1559,7 +1584,7 @@ function drawObstacles() {
     ctx.translate(0, bob);
     ctx.rotate(o.angle);
 
-    if (o.type === "log") {
+    if (o.type === "log" || o.type === "largeLog") {
       // Water ripple around log
       ctx.strokeStyle = "rgba(224, 247, 255, 0.45)";
       ctx.lineWidth = 2;
