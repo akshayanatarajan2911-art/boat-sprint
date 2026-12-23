@@ -239,25 +239,32 @@ function spawnCurrent() {
   const y = -220;
   const r = getRiverAtY(y);
   const riverW = Math.max(160, r.right - r.left);
-  const types = ["boost", "left", "right"];
+  const types =
+    settings.difficulty === "easy"
+      ? ["boost", "left", "right"]
+      : ["boost", "left", "right", "reverse", "left", "right"];
   const type = types[Math.floor(Math.random() * types.length)];
   const zoneW = Math.min(riverW * 0.42, 95 + Math.random() * 55);
-  const zoneH = 170 + Math.random() * 110;
+  const zoneH = 180 + Math.random() * 120;
   const minX = r.left + 16;
   const maxX = Math.max(minX, r.right - zoneW - 16);
   const x = minX + Math.random() * (maxX - minX);
 
   const strengthScale =
-    settings.difficulty === "easy" ? 0.65 : settings.difficulty === "hard" ? 1.3 : 1;
+    settings.difficulty === "easy" ? 0.7 : settings.difficulty === "hard" ? 1.55 : 1.25;
+  const canShift = settings.difficulty !== "easy" && Math.random() < 0.55;
 
   currents.push({
     x,
     y,
     w: zoneW,
     h: zoneH,
-    type, // "boost" | "left" | "right"
-    force: (type === "boost" ? 150 : 145) * strengthScale,
+    type, // "boost" | "reverse" | "left" | "right"
+    force: (type === "boost" || type === "reverse" ? 175 : 165) * strengthScale,
     phase: Math.random() * Math.PI * 2,
+    canShift,
+    shiftTimer: canShift ? 1.2 + Math.random() * 1.4 : 99,
+    shiftFlash: 0,
   });
 }
 
@@ -491,19 +498,44 @@ function updatePlaying(dt) {
     const c = currents[i];
     c.y += player.speed * 0.92 * dt;
 
+    // Sudden current direction changes
+    if (c.shiftFlash > 0) c.shiftFlash = Math.max(0, c.shiftFlash - dt * 2.5);
+    if (c.canShift && c.y > 0 && c.y < height) {
+      c.shiftTimer -= dt;
+      if (c.shiftTimer <= 0) {
+        if (c.type === "left") c.type = "right";
+        else if (c.type === "right") c.type = "left";
+        else if (c.type === "boost") c.type = "reverse";
+        else c.type = "boost";
+
+        c.shiftFlash = 1;
+        c.shiftTimer = 1.6 + Math.random() * 1.4;
+        floatingTexts.push({
+          x: c.x + c.w / 2,
+          y: Math.max(80, c.y + c.h / 2),
+          text: "CURRENT SHIFT!",
+          color: "#fde047",
+          life: 0.9,
+        });
+      }
+    }
+
     // Check if player boat is inside this current zone
     const insideX = player.x > c.x - 10 && player.x < c.x + c.w + 10;
     const insideY = player.y > c.y - 20 && player.y < c.y + c.h + 20;
     if (insideX && insideY) {
       if (c.type === "left") {
         currentPushX -= c.force;
-        activeCurrentLabel = "CURRENT: PUSH LEFT ◄";
+        activeCurrentLabel = "CURRENT: FAST LEFT ◄";
       } else if (c.type === "right") {
         currentPushX += c.force;
-        activeCurrentLabel = "CURRENT: PUSH RIGHT ►";
+        activeCurrentLabel = "CURRENT: FAST RIGHT ►";
+      } else if (c.type === "reverse") {
+        currentBoost -= c.force * 0.85;
+        activeCurrentLabel = "CURRENT: OPPOSITE ▼";
       } else {
         currentBoost += c.force;
-        activeCurrentLabel = "CURRENT: SPEED BOOST ▲";
+        activeCurrentLabel = "CURRENT: FAST BOOST ▲";
       }
     }
 
@@ -1074,45 +1106,60 @@ function drawCurrents() {
     ctx.beginPath();
     ctx.roundRect(c.x, c.y, c.w, c.h, 24);
     if (c.type === "boost") {
-      ctx.fillStyle = "rgba(56, 242, 194, 0.2)";
-      ctx.strokeStyle = "rgba(110, 255, 215, 0.65)";
+      ctx.fillStyle = "rgba(56, 242, 194, 0.22)";
+      ctx.strokeStyle = "rgba(110, 255, 215, 0.72)";
+    } else if (c.type === "reverse") {
+      ctx.fillStyle = "rgba(249, 115, 22, 0.22)";
+      ctx.strokeStyle = "rgba(253, 186, 116, 0.78)";
     } else {
-      ctx.fillStyle = "rgba(125, 211, 252, 0.2)";
-      ctx.strokeStyle = "rgba(186, 236, 255, 0.65)";
+      ctx.fillStyle = "rgba(125, 211, 252, 0.22)";
+      ctx.strokeStyle = "rgba(186, 236, 255, 0.72)";
+    }
+    if (c.shiftFlash > 0) {
+      ctx.strokeStyle = `rgba(254, 240, 138, ${Math.min(1, 0.6 + c.shiftFlash * 0.4).toFixed(2)})`;
     }
     ctx.fill();
-    ctx.lineWidth = 2;
+    ctx.lineWidth = c.shiftFlash > 0 ? 4 : 2;
     ctx.setLineDash([10, 8]);
-    ctx.lineDashOffset = -elapsed * 42;
+    ctx.lineDashOffset = -elapsed * (c.canShift ? 62 : 42);
     ctx.stroke();
     ctx.setLineDash([]);
 
     // Clip animated chevron arrows inside the zone
     ctx.clip();
     const cx = c.x + c.w / 2;
-    const cy = c.y + c.h / 2;
 
-    if (c.type === "boost") {
-      // Forward (upward) animated chevrons
+    if (c.type === "boost" || c.type === "reverse") {
+      const isUp = c.type === "boost";
       const spacing = 42;
-      const shift = (elapsed * 75) % spacing;
-      ctx.strokeStyle = "rgba(209, 255, 240, 0.85)";
+      const shift = (elapsed * 105) % spacing;
+      ctx.strokeStyle = isUp ? "rgba(209, 255, 240, 0.88)" : "rgba(254, 215, 170, 0.9)";
       ctx.lineWidth = 4;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      for (let y = c.y + c.h - shift; y > c.y - spacing; y -= spacing) {
-        ctx.beginPath();
-        ctx.moveTo(cx - 22, y + 12);
-        ctx.lineTo(cx, y - 8);
-        ctx.lineTo(cx + 22, y + 12);
-        ctx.stroke();
+      if (isUp) {
+        for (let y = c.y + c.h - shift; y > c.y - spacing; y -= spacing) {
+          ctx.beginPath();
+          ctx.moveTo(cx - 22, y + 12);
+          ctx.lineTo(cx, y - 8);
+          ctx.lineTo(cx + 22, y + 12);
+          ctx.stroke();
+        }
+      } else {
+        for (let y = c.y + shift; y < c.y + c.h + spacing; y += spacing) {
+          ctx.beginPath();
+          ctx.moveTo(cx - 22, y - 12);
+          ctx.lineTo(cx, y + 8);
+          ctx.lineTo(cx + 22, y - 12);
+          ctx.stroke();
+        }
       }
     } else {
       // Sideways animated chevrons pointing left or right
       const dir = c.type === "right" ? 1 : -1;
       const spacing = 36;
-      const shift = (elapsed * 68) % spacing;
-      ctx.strokeStyle = "rgba(224, 247, 255, 0.85)";
+      const shift = (elapsed * 95) % spacing;
+      ctx.strokeStyle = "rgba(224, 247, 255, 0.88)";
       ctx.lineWidth = 3.5;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
@@ -1128,16 +1175,25 @@ function drawCurrents() {
       }
     }
 
-    // Small label badge at the bottom/top center for clarity
-    ctx.fillStyle = "rgba(5, 29, 51, 0.65)";
+    // Small label badge for clarity
+    ctx.fillStyle = "rgba(5, 29, 51, 0.72)";
     ctx.beginPath();
-    ctx.roundRect(cx - 34, c.y + 10, 68, 18, 9);
+    ctx.roundRect(cx - 38, c.y + 10, 76, 18, 9);
     ctx.fill();
-    ctx.fillStyle = c.type === "boost" ? "#6ee7b7" : "#bae6fd";
+    ctx.fillStyle =
+      c.type === "boost" ? "#6ee7b7" : c.type === "reverse" ? "#fdba74" : "#bae6fd";
     ctx.font = "bold 10px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(c.type === "boost" ? "BOOST" : c.type === "left" ? "◄ DRIFT" : "DRIFT ►", cx, c.y + 19);
+    const label =
+      c.type === "boost"
+        ? "FAST ▲"
+        : c.type === "reverse"
+        ? "AGAINST ▼"
+        : c.type === "left"
+        ? "◄ DRIFT"
+        : "DRIFT ►";
+    ctx.fillText(label, cx, c.y + 19);
 
     ctx.restore();
   }
