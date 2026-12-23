@@ -71,11 +71,25 @@ const playerWake = [];
 const bankDetails = [];
 
 function getRiverBounds() {
-  const bankWidth = Math.max(44, Math.min(130, width * 0.1));
+  const bankWidth = Math.max(54, Math.min(140, width * 0.11));
   return {
     left: bankWidth,
     right: width - bankWidth,
     bankWidth,
+  };
+}
+
+// Organic winding river boundary at a given screen Y
+function getRiverAtY(y) {
+  const bounds = getRiverBounds();
+  const swayAmp = Math.min(42, bounds.bankWidth * 0.42);
+  const offset =
+    Math.sin((y - player.waterScroll) * 0.0028) * swayAmp +
+    Math.cos((y - player.waterScroll) * 0.0014) * (swayAmp * 0.45);
+  return {
+    left: bounds.left + offset,
+    right: bounds.right + offset,
+    bankWidth: bounds.bankWidth,
   };
 }
 
@@ -244,14 +258,15 @@ function updatePlaying(dt) {
   player.vx += (targetVx - player.vx) * Math.min(1, dt * 10);
   player.x += player.vx * dt;
 
-  // Keep player within river banks
+  // Keep player within curving river banks
+  const riverAtPlayer = getRiverAtY(player.y);
   const margin = player.width * 0.65;
-  if (player.x < bounds.left + margin) {
-    player.x = bounds.left + margin;
-    player.vx = 0;
-  } else if (player.x > bounds.right - margin) {
-    player.x = bounds.right - margin;
-    player.vx = 0;
+  if (player.x < riverAtPlayer.left + margin) {
+    player.x = riverAtPlayer.left + margin;
+    player.vx = Math.max(0, player.vx);
+  } else if (player.x > riverAtPlayer.right - margin) {
+    player.x = riverAtPlayer.right - margin;
+    player.vx = Math.min(0, player.vx);
   }
 
   // Smooth tilt angle based on horizontal velocity
@@ -456,79 +471,160 @@ function drawMenuBoat(x, y, angle) {
 /* ---------- PLAYING DRAWING (TOP-DOWN RIVER & PLAYER BOAT) ---------- */
 
 function drawRiver() {
-  const bounds = getRiverBounds();
-
-  // Deep-to-bright river gradient across the channel
-  const waterGrad = ctx.createLinearGradient(bounds.left, 0, bounds.right, 0);
-  waterGrad.addColorStop(0, "#0a5a87");
-  waterGrad.addColorStop(0.18, "#0f82b8");
-  waterGrad.addColorStop(0.5, "#1599ce");
-  waterGrad.addColorStop(0.82, "#0f82b8");
-  waterGrad.addColorStop(1, "#0a5a87");
+  // Base river water gradient filling the whole background
+  const waterGrad = ctx.createLinearGradient(0, 0, width, 0);
+  waterGrad.addColorStop(0, "#074b73");
+  waterGrad.addColorStop(0.22, "#0d7db8");
+  waterGrad.addColorStop(0.5, "#19a1d4");
+  waterGrad.addColorStop(0.78, "#0d7db8");
+  waterGrad.addColorStop(1, "#074b73");
   ctx.fillStyle = waterGrad;
-  ctx.fillRect(bounds.left, 0, bounds.right - bounds.left, height);
+  ctx.fillRect(0, 0, width, height);
 
-  // Moving subtle wave bands
-  const bandSpacing = 120;
+  // Deep center current band following the curve
+  ctx.beginPath();
+  for (let y = -20; y <= height + 20; y += 24) {
+    const r = getRiverAtY(y);
+    const mid = (r.left + r.right) / 2;
+    const half = (r.right - r.left) * 0.24;
+    if (y === -20) ctx.moveTo(mid - half, y);
+    else ctx.lineTo(mid - half, y);
+  }
+  for (let y = height + 20; y >= -20; y -= 24) {
+    const r = getRiverAtY(y);
+    const mid = (r.left + r.right) / 2;
+    const half = (r.right - r.left) * 0.24;
+    ctx.lineTo(mid + half, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+  ctx.fill();
+
+  // Animated wave bands scrolling down the river
+  const bandSpacing = 96;
   const offsetY = player.waterScroll % bandSpacing;
-  ctx.strokeStyle = "rgba(186, 236, 255, 0.1)";
-  ctx.lineWidth = 3;
   for (let y = offsetY - bandSpacing; y < height + bandSpacing; y += bandSpacing) {
+    const r = getRiverAtY(y);
+    ctx.strokeStyle = "rgba(224, 247, 255, 0.14)";
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    for (let x = bounds.left; x <= bounds.right; x += 28) {
-      const wave = Math.sin((x - bounds.left) / 55 + elapsed * 2.4 + y * 0.02) * 8;
-      if (x === bounds.left) ctx.moveTo(x, y + wave);
+    for (let x = r.left; x <= r.right; x += 24) {
+      const wave = Math.sin((x - r.left) / 48 + elapsed * 3.2 + y * 0.025) * 7;
+      if (x === r.left) ctx.moveTo(x, y + wave);
       else ctx.lineTo(x, y + wave);
+    }
+    ctx.stroke();
+
+    // Subtle sunlit crest highlight
+    ctx.strokeStyle = "rgba(186, 242, 255, 0.22)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let x = r.left + 20; x <= r.right - 20; x += 32) {
+      const wave = Math.sin((x - r.left) / 48 + elapsed * 3.2 + y * 0.025) * 7;
+      if (x === r.left + 20) ctx.moveTo(x, y + wave - 3);
+      else ctx.lineTo(x, y + wave - 3);
     }
     ctx.stroke();
   }
 
-  // Scrolling water flow streaks
+  // Flowing water streaks
   ctx.lineCap = "round";
   for (const line of flowLines) {
-    ctx.strokeStyle = `rgba(224, 247, 255, ${line.alpha.toFixed(2)})`;
-    ctx.lineWidth = player.isBoosting ? 2.6 : 1.8;
+    const r = getRiverAtY(line.y);
+    if (line.x < r.left + 10 || line.x > r.right - 10) continue;
+    ctx.strokeStyle = `rgba(224, 247, 255, ${(line.alpha * 1.15).toFixed(2)})`;
+    ctx.lineWidth = player.isBoosting ? 2.8 : 2;
     ctx.beginPath();
     ctx.moveTo(line.x, line.y);
-    ctx.lineTo(line.x, line.y + line.len * (player.isBoosting ? 1.45 : 1));
+    ctx.lineTo(line.x, line.y + line.len * (player.isBoosting ? 1.5 : 1.05));
     ctx.stroke();
   }
 
-  // Scrolling water ripples
+  // Flowing water ripples / eddies
   for (const rip of ripples) {
+    const r = getRiverAtY(rip.y);
+    if (rip.x < r.left + 18 || rip.x > r.right - 18) continue;
     ctx.strokeStyle = `rgba(224, 247, 255, ${rip.alpha.toFixed(2)})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(rip.x, rip.y, rip.rx, rip.rx * 0.28, 0, 0, Math.PI * 2);
+    ctx.ellipse(rip.x, rip.y, rip.rx, rip.rx * 0.3, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  // Sandy shorelines & grassy river banks
+  // Left & Right curving sandy shorelines + grassy banks
+  const step = 20;
+  const sandWidth = 18;
+
+  // Left sand
   ctx.fillStyle = "#d9c28a";
-  ctx.fillRect(0, 0, bounds.left, height);
-  ctx.fillRect(bounds.right, 0, bounds.bankWidth, height);
-
-  const grassOffset = 14;
-  ctx.fillStyle = "#2d7d46";
-  ctx.fillRect(0, 0, Math.max(0, bounds.left - grassOffset), height);
-  ctx.fillRect(bounds.right + grassOffset, 0, bounds.bankWidth, height);
-
-  // Shoreline foam edge
-  ctx.strokeStyle = "rgba(230, 249, 255, 0.5)";
-  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(bounds.left + 2, 0);
-  ctx.lineTo(bounds.left + 2, height);
-  ctx.moveTo(bounds.right - 2, 0);
-  ctx.lineTo(bounds.right - 2, height);
+  ctx.moveTo(0, -step);
+  for (let y = -step; y <= height + step; y += step) {
+    ctx.lineTo(getRiverAtY(y).left, y);
+  }
+  ctx.lineTo(0, height + step);
+  ctx.closePath();
+  ctx.fill();
+
+  // Left grass
+  ctx.fillStyle = "#2d7d46";
+  ctx.beginPath();
+  ctx.moveTo(0, -step);
+  for (let y = -step; y <= height + step; y += step) {
+    ctx.lineTo(Math.max(0, getRiverAtY(y).left - sandWidth), y);
+  }
+  ctx.lineTo(0, height + step);
+  ctx.closePath();
+  ctx.fill();
+
+  // Right sand
+  ctx.fillStyle = "#d9c28a";
+  ctx.beginPath();
+  ctx.moveTo(width, -step);
+  for (let y = -step; y <= height + step; y += step) {
+    ctx.lineTo(getRiverAtY(y).right, y);
+  }
+  ctx.lineTo(width, height + step);
+  ctx.closePath();
+  ctx.fill();
+
+  // Right grass
+  ctx.fillStyle = "#2d7d46";
+  ctx.beginPath();
+  ctx.moveTo(width, -step);
+  for (let y = -step; y <= height + step; y += step) {
+    ctx.lineTo(Math.min(width, getRiverAtY(y).right + sandWidth), y);
+  }
+  ctx.lineTo(width, height + step);
+  ctx.closePath();
+  ctx.fill();
+
+  // White shoreline foam boundary lines
+  ctx.strokeStyle = "rgba(235, 250, 255, 0.72)";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  for (let y = -step; y <= height + step; y += step) {
+    const x = getRiverAtY(y).left + 2 + Math.sin(elapsed * 4 + y * 0.06) * 1.5;
+    if (y === -step) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
   ctx.stroke();
 
-  // Scrolling bushes & rocks on banks
+  ctx.beginPath();
+  for (let y = -step; y <= height + step; y += step) {
+    const x = getRiverAtY(y).right - 2 + Math.cos(elapsed * 4 + y * 0.06) * 1.5;
+    if (y === -step) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Scrolling bushes & rocks along the curving banks
   for (const item of bankDetails) {
+    const r = getRiverAtY(item.y);
     const x =
       item.side === "left"
-        ? bounds.left - grassOffset - item.offset
-        : bounds.right + grassOffset + item.offset;
+        ? r.left - sandWidth - item.offset
+        : r.right + sandWidth + item.offset;
     if (item.kind === "bush") {
       ctx.fillStyle = "#1f5f34";
       ctx.beginPath();
