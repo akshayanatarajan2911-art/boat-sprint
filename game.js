@@ -34,6 +34,11 @@ if (!BOAT_NAMES[selectedBoatDesign]) selectedBoatDesign = "racer";
 if (!BOAT_COLORS[selectedBoatColor]) selectedBoatColor = "crimson";
 const settingsBtn = document.getElementById("settingsBtn");
 const menuBtn = document.getElementById("menuBtn");
+const pauseBtn = document.getElementById("pauseBtn");
+const pauseModal = document.getElementById("pauseModal");
+const resumeBtn = document.getElementById("resumeBtn");
+const pauseRestartBtn = document.getElementById("pauseRestartBtn");
+const pauseMenuBtn = document.getElementById("pauseMenuBtn");
 const instructionsModal = document.getElementById("instructionsModal");
 const settingsModal = document.getElementById("settingsModal");
 const levelModal = document.getElementById("levelModal");
@@ -2716,54 +2721,68 @@ function drawPlayerBoat() {
 }
 
 function drawPlayingHUD() {
-  // Level objective pill (top center)
+  // Level objective pill + progress indicator bar (top center)
   const dist = Math.min(currentLevel.targetDistance, Math.floor(distanceTraveled));
-  const pillW = 230;
+  const lvlPct = Math.min(1, distanceTraveled / Math.max(1, currentLevel.targetDistance));
+  const pillW = 240;
   const pillX = (width - pillW) / 2;
   ctx.save();
-  ctx.fillStyle = "rgba(5, 29, 51, 0.62)";
+  ctx.fillStyle = "rgba(5, 29, 51, 0.66)";
   ctx.beginPath();
-  ctx.roundRect(pillX, 14, pillW, 44, 12);
+  ctx.roundRect(pillX, 12, pillW, 52, 12);
   ctx.fill();
   ctx.strokeStyle = "rgba(186, 230, 253, 0.35)";
   ctx.lineWidth = 1;
   ctx.stroke();
 
   ctx.fillStyle = "#ffd166";
-  ctx.font = "bold 12px system-ui, sans-serif";
+  ctx.font = "bold 11px system-ui, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(currentLevel.name.toUpperCase(), width / 2, 30);
+  ctx.fillText(currentLevel.name.toUpperCase(), width / 2, 27);
 
   ctx.fillStyle = "#e0f2fe";
-  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.font = "600 11px system-ui, sans-serif";
   const timerColor = timeRemaining <= 10 ? "#ff8fa3" : "#6ee7b7";
   ctx.fillText(
     `${dist}m / ${currentLevel.targetDistance}m  •  Gates: ${gatesPassed}/${currentLevel.targetGates}`,
     width / 2,
-    46
+    42
   );
+
+  // Progress bar inside objective pill
+  ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+  ctx.beginPath();
+  ctx.roundRect(pillX + 14, 51, pillW - 28, 6, 3);
+  ctx.fill();
+  const progGrad = ctx.createLinearGradient(pillX + 14, 0, pillX + pillW - 14, 0);
+  progGrad.addColorStop(0, "#38bdf8");
+  progGrad.addColorStop(1, "#ffd166");
+  ctx.fillStyle = progGrad;
+  ctx.beginPath();
+  ctx.roundRect(pillX + 14, 51, Math.max(0, (pillW - 28) * lvlPct), 6, 3);
+  ctx.fill();
 
   // Countdown timer pill right below the objective pill
   ctx.fillStyle = "rgba(5, 29, 51, 0.72)";
   ctx.beginPath();
-  ctx.roundRect(width / 2 - 58, 62, 116, 22, 999);
+  ctx.roundRect(width / 2 - 58, 68, 116, 22, 999);
   ctx.fill();
   ctx.fillStyle = timerColor;
   ctx.font = "bold 11px system-ui, sans-serif";
-  ctx.fillText(`TIME: ${timeRemaining.toFixed(1)}s`, width / 2, 76);
+  ctx.fillText(`TIME: ${timeRemaining.toFixed(1)}s`, width / 2, 82);
 
   // Active current indicator badge when riding a current
   if (activeCurrentLabel) {
     ctx.fillStyle = "rgba(6, 78, 59, 0.85)";
     ctx.beginPath();
-    ctx.roundRect(width / 2 - 105, 88, 210, 24, 999);
+    ctx.roundRect(width / 2 - 105, 94, 210, 24, 999);
     ctx.fill();
     ctx.strokeStyle = "rgba(110, 231, 183, 0.7)";
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = "#ecfdf5";
     ctx.font = "bold 11px system-ui, sans-serif";
-    ctx.fillText(activeCurrentLabel, width / 2, 103);
+    ctx.fillText(activeCurrentLabel, width / 2, 109);
   }
   ctx.restore();
 
@@ -2934,8 +2953,13 @@ function handleKeyDown(e) {
     }
   }
   if (code === "KeyP" || code === "Escape") {
-    if (gameState === "playing") gameState = "paused";
-    else if (gameState === "paused") gameState = "playing";
+    if (gameState === "playing") {
+      gameState = "paused";
+      if (pauseModal) pauseModal.classList.remove("hidden");
+    } else if (gameState === "paused") {
+      gameState = "playing";
+      if (pauseModal) pauseModal.classList.add("hidden");
+    }
   }
   if (code === "Enter" && gameState === "gameover") {
     gameState = "playing";
@@ -2988,9 +3012,46 @@ function setupUI() {
   menuBtn.addEventListener("click", () => {
     gameState = "menu";
     completeModal.classList.add("hidden");
+    if (pauseModal) pauseModal.classList.add("hidden");
     hud.classList.add("hidden");
     homeScreen.classList.remove("hidden");
   });
+
+  if (pauseBtn) {
+    pauseBtn.addEventListener("click", () => {
+      if (gameState === "playing") {
+        gameState = "paused";
+        pauseModal.classList.remove("hidden");
+      } else if (gameState === "paused") {
+        gameState = "playing";
+        pauseModal.classList.add("hidden");
+      }
+    });
+  }
+
+  if (resumeBtn) {
+    resumeBtn.addEventListener("click", () => {
+      gameState = "playing";
+      pauseModal.classList.add("hidden");
+    });
+  }
+
+  if (pauseRestartBtn) {
+    pauseRestartBtn.addEventListener("click", () => {
+      pauseModal.classList.add("hidden");
+      gameState = "playing";
+      resetPlayer();
+    });
+  }
+
+  if (pauseMenuBtn) {
+    pauseMenuBtn.addEventListener("click", () => {
+      pauseModal.classList.add("hidden");
+      gameState = "menu";
+      hud.classList.add("hidden");
+      homeScreen.classList.remove("hidden");
+    });
+  }
 
   restartBtn.addEventListener("click", () => {
     gameState = "playing";

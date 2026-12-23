@@ -255,9 +255,23 @@
     </div>
   </div>
 
+  <!-- Pause Modal -->
+  <div id="pauseModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+    <div class="modal-card">
+      <h2 id="pauseTitle">Paused</h2>
+      <p class="section-desc" style="text-align: center;">Take a breather—your boat is waiting.</p>
+      <div class="level-actions" style="flex-direction: column; gap: 0.7rem;">
+        <button id="resumeBtn" class="btn btn-primary" style="width: 100%;" type="button">Resume</button>
+        <button id="pauseRestartBtn" class="btn btn-secondary" style="width: 100%;" type="button">Restart Level</button>
+        <button id="pauseMenuBtn" class="btn btn-secondary" style="width: 100%;" type="button">Back to Menu</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Minimal Playing HUD -->
   <div id="hud" class="hud hidden">
     <button id="menuBtn" class="btn btn-small" type="button">Menu</button>
+    <button id="pauseBtn" class="btn btn-small" type="button">⏸ Pause</button>
     <button id="muteBtn" class="btn btn-small" type="button" title="Toggle Sound">🔊 Sound</button>
   </div>
 
