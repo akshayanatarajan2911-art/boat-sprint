@@ -167,6 +167,9 @@ let obstacleSpawnTimer = 1.1;
 let gateSpawnTimer = 2.6;
 let powerupSpawnTimer = 4.2;
 let speedBoostTimer = 0;
+let shieldTimer = 0;
+let slowmoTimer = 0;
+let boostCharges = 3;
 let hasShield = false;
 let gatesPassed = 0;
 let score = 0;
@@ -465,7 +468,7 @@ function spawnPowerup() {
   const r = getRiverAtY(y);
   const minX = r.left + 38;
   const maxX = Math.max(minX, r.right - 38);
-  const types = ["speed", "shield", "bonus"];
+  const types = ["speed", "shield", "bonus", "slow"];
   const type = types[Math.floor(Math.random() * types.length)];
   powerups.push({
     x: minX + Math.random() * (maxX - minX),
@@ -526,6 +529,9 @@ function resetPlayer() {
   gateSpawnTimer = 2.4;
   powerupSpawnTimer = 4.2;
   speedBoostTimer = 0;
+  shieldTimer = 0;
+  slowmoTimer = 0;
+  boostCharges = 3;
   hasShield = false;
   gatesPassed = 0;
   score = 0;
@@ -626,8 +632,13 @@ function updatePlaying(dt) {
     player.boostEnergy = Math.min(100, player.boostEnergy + 16 * dt);
   }
 
-  // Temporary speed boost power-up timer
+  // Temporary speed boost, shield & emergency slowdown timers
   if (speedBoostTimer > 0) speedBoostTimer = Math.max(0, speedBoostTimer - dt);
+  if (shieldTimer > 0) {
+    shieldTimer = Math.max(0, shieldTimer - dt);
+    if (shieldTimer <= 0) hasShield = false;
+  }
+  if (slowmoTimer > 0) slowmoTimer = Math.max(0, slowmoTimer - dt);
 
   // Gradual difficulty ramp as the player progresses toward the finish line
   const progress = Math.min(1, distanceTraveled / Math.max(1, currentLevel.targetDistance));
@@ -637,6 +648,7 @@ function updatePlaying(dt) {
   if (keys.up) targetSpeed = player.maxSpeed + rampSpeed;
   else if (keys.down) targetSpeed = player.minSpeed;
   if (player.isBoosting || speedBoostTimer > 0) targetSpeed += player.boostBonus;
+  if (slowmoTimer > 0) targetSpeed *= 0.55;
 
   // Spawn and update water currents
   currentSpawnTimer -= dt;
@@ -1126,13 +1138,19 @@ function updatePlaying(dt) {
     if (Math.hypot(dx, dy) < p.radius + 26) {
       if (p.type === "speed") {
         speedBoostTimer = 4;
+        boostCharges = Math.min(5, boostCharges + 1);
         player.boostEnergy = 100;
         spawnPickupEffect(p.x, p.y, "#34d399");
-        floatingTexts.push({ x: p.x, y: p.y - 24, text: "SPEED BOOST!", color: "#6ee7b7", life: 1 });
+        floatingTexts.push({ x: p.x, y: p.y - 24, text: "SPEED +1!", color: "#6ee7b7", life: 1 });
       } else if (p.type === "shield") {
         hasShield = true;
+        shieldTimer = 6.5;
         spawnPickupEffect(p.x, p.y, "#38bdf8");
-        floatingTexts.push({ x: p.x, y: p.y - 24, text: "SHIELD ON!", color: "#7dd3fc", life: 1 });
+        floatingTexts.push({ x: p.x, y: p.y - 24, text: "SHIELD 6.5s!", color: "#7dd3fc", life: 1 });
+      } else if (p.type === "slow") {
+        slowmoTimer = 3.5;
+        spawnPickupEffect(p.x, p.y, "#a78bfa");
+        floatingTexts.push({ x: p.x, y: p.y - 24, text: "SLOWDOWN!", color: "#c4b5fd", life: 1 });
       } else {
         score += 250;
         spawnPickupEffect(p.x, p.y, "#ffd166");
@@ -2117,9 +2135,17 @@ function drawPowerups() {
         ? "rgba(52, 211, 153, 0.32)"
         : p.type === "shield"
         ? "rgba(56, 189, 248, 0.32)"
+        : p.type === "slow"
+        ? "rgba(167, 139, 250, 0.32)"
         : "rgba(255, 209, 102, 0.35)";
     const fill =
-      p.type === "speed" ? "#10b981" : p.type === "shield" ? "#0ea5e9" : "#f59e0b";
+      p.type === "speed"
+        ? "#10b981"
+        : p.type === "shield"
+        ? "#0ea5e9"
+        : p.type === "slow"
+        ? "#8b5cf6"
+        : "#f59e0b";
 
     ctx.fillStyle = glow;
     ctx.beginPath();
@@ -2138,7 +2164,8 @@ function drawPowerups() {
     ctx.font = "900 15px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const icon = p.type === "speed" ? "⚡" : p.type === "shield" ? "🛡" : "★";
+    const icon =
+      p.type === "speed" ? "⚡" : p.type === "shield" ? "🛡" : p.type === "slow" ? "⏳" : "★";
     ctx.fillText(icon, 0, 1);
 
     ctx.restore();
@@ -2459,7 +2486,7 @@ function drawPlayingHUD() {
 
   ctx.fillStyle = "rgba(224, 242, 254, 0.85)";
   ctx.font = "600 10px system-ui, sans-serif";
-  ctx.fillText("BOOST (SPACE)", x, y + 39);
+  ctx.fillText(`BOOST: ${boostCharges} (SHIFT) • SLOW (E)`, x, y + 39);
 
   // Hull health indicator below menu button
   ctx.fillStyle = "rgba(5, 29, 51, 0.6)";
@@ -2564,6 +2591,19 @@ function handleKeyDown(e) {
   if (code === "Space") {
     keys.boost = true;
     if (gameState === "playing") e.preventDefault();
+  }
+  if ((code === "ShiftLeft" || code === "ShiftRight") && gameState === "playing") {
+    if (boostCharges > 0 && speedBoostTimer <= 0) {
+      boostCharges -= 1;
+      speedBoostTimer = 3.5;
+      floatingTexts.push({ x: player.x, y: player.y - 46, text: "BOOST!", color: "#6ee7b7", life: 0.9 });
+    }
+  }
+  if (code === "KeyE" && gameState === "playing") {
+    if (slowmoTimer <= 0) {
+      slowmoTimer = 3.0;
+      floatingTexts.push({ x: player.x, y: player.y - 46, text: "SLOWDOWN!", color: "#c4b5fd", life: 0.9 });
+    }
   }
   if (code === "KeyP" || code === "Escape") {
     if (gameState === "playing") gameState = "paused";
