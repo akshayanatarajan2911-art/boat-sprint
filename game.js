@@ -50,7 +50,143 @@ const startLevelBtn = document.getElementById("startLevelBtn");
 const levelCards = document.querySelectorAll(".level-card");
 const closeModalButtons = document.querySelectorAll(".close-modal");
 const soundToggle = document.getElementById("soundToggle");
+const muteBtn = document.getElementById("muteBtn");
 const difficultySelect = document.getElementById("difficultySelect");
+
+// Procedural Web Audio system (water flow, boat engine, collisions, background music)
+const audio = {
+  ctx: null,
+  masterGain: null,
+  waterFilter: null,
+  waterGain: null,
+  engineOsc: null,
+  engineGain: null,
+  musicInterval: null,
+  initialized: false,
+  noteIndex: 0,
+};
+
+function initAudio() {
+  if (audio.initialized) {
+    if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
+    return;
+  }
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+
+  audio.ctx = new AudioCtx();
+  audio.masterGain = audio.ctx.createGain();
+  audio.masterGain.gain.value = settings.sound ? 0.45 : 0;
+  audio.masterGain.connect(audio.ctx.destination);
+
+  // Water flowing noise loop
+  const bufferSize = audio.ctx.sampleRate * 2;
+  const noiseBuffer = audio.ctx.createBuffer(1, bufferSize, audio.ctx.sampleRate);
+  const data = noiseBuffer.getChannelData(0);
+  let lastOut = 0;
+  for (let i = 0; i < bufferSize; i++) {
+    const white = Math.random() * 2 - 1;
+    data[i] = (lastOut + 0.04 * white) / 1.04;
+    lastOut = data[i];
+    data[i] *= 2.8;
+  }
+  const waterSource = audio.ctx.createBufferSource();
+  waterSource.buffer = noiseBuffer;
+  waterSource.loop = true;
+
+  audio.waterFilter = audio.ctx.createBiquadFilter();
+  audio.waterFilter.type = "bandpass";
+  audio.waterFilter.frequency.value = 380;
+  audio.waterFilter.Q.value = 0.7;
+
+  audio.waterGain = audio.ctx.createGain();
+  audio.waterGain.gain.value = 0.12;
+
+  waterSource.connect(audio.waterFilter);
+  audio.waterFilter.connect(audio.waterGain);
+  audio.waterGain.connect(audio.masterGain);
+  waterSource.start();
+
+  // Boat engine hum
+  audio.engineOsc = audio.ctx.createOscillator();
+  audio.engineOsc.type = "sawtooth";
+  audio.engineOsc.frequency.value = 58;
+
+  const engineFilter = audio.ctx.createBiquadFilter();
+  engineFilter.type = "lowpass";
+  engineFilter.frequency.value = 180;
+
+  audio.engineGain = audio.ctx.createGain();
+  audio.engineGain.gain.value = 0;
+
+  audio.engineOsc.connect(engineFilter);
+  engineFilter.connect(audio.engineGain);
+  audio.engineGain.connect(audio.masterGain);
+  audio.engineOsc.start();
+
+  // Soft rhythmic background music loop
+  const notes = [261.63, 329.63, 392.0, 329.63, 293.66, 349.23, 440.0, 349.23];
+  audio.musicInterval = setInterval(() => {
+    if (!audio.ctx || !settings.sound || audio.ctx.state !== "running") return;
+    if (gameState !== "playing") return;
+    const osc = audio.ctx.createOscillator();
+    const g = audio.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.value = notes[audio.noteIndex % notes.length];
+    audio.noteIndex += 1;
+
+    const now = audio.ctx.currentTime;
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(0.06, now + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+
+    osc.connect(g);
+    g.connect(audio.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.38);
+  }, 420);
+
+  audio.initialized = true;
+}
+
+function updateAudio() {
+  if (!audio.initialized || !audio.ctx) return;
+  const now = audio.ctx.currentTime;
+  const masterTarget = settings.sound ? 0.45 : 0;
+  audio.masterGain.gain.setTargetAtTime(masterTarget, now, 0.08);
+
+  if (gameState === "playing") {
+    const speedRatio = Math.max(0, Math.min(1.6, player.speed / 300));
+    audio.engineOsc.frequency.setTargetAtTime(52 + speedRatio * 58, now, 0.08);
+    audio.engineGain.gain.setTargetAtTime(0.11, now, 0.1);
+    audio.waterFilter.frequency.setTargetAtTime(280 + speedRatio * 480, now, 0.1);
+    audio.waterGain.gain.setTargetAtTime(0.16 + speedRatio * 0.12, now, 0.1);
+  } else {
+    audio.engineGain.gain.setTargetAtTime(0, now, 0.12);
+    audio.waterGain.gain.setTargetAtTime(0.06, now, 0.15);
+  }
+}
+
+function playCollisionSound() {
+  if (!audio.initialized || !settings.sound || !audio.ctx) return;
+  const now = audio.ctx.currentTime;
+  const osc = audio.ctx.createOscillator();
+  const g = audio.ctx.createGain();
+  osc.type = "square";
+  osc.frequency.setValueAtTime(140, now);
+  osc.frequency.exponentialRampToValueAtTime(38, now + 0.18);
+  g.gain.setValueAtTime(0.32, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+  osc.connect(g);
+  g.connect(audio.masterGain);
+  osc.start(now);
+  osc.stop(now + 0.24);
+}
+
+function syncMuteUI() {
+  if (soundToggle) soundToggle.checked = settings.sound;
+  if (muteBtn) muteBtn.textContent = settings.sound ? "🔊 Sound" : "🔇 Muted";
+}
 
 const LEVELS = {
   easy: {
@@ -432,6 +568,7 @@ function spawnObstacle(forcedType, customX, customY) {
 }
 
 function spawnHitSplash(x, y) {
+  playCollisionSound();
   for (let i = 0; i < 16; i++) {
     const a = (Math.PI * 2 * i) / 16 + Math.random() * 0.25;
     const spd = 70 + Math.random() * 150;
@@ -2742,6 +2879,7 @@ function gameLoop(timestamp) {
   lastTime = timestamp;
 
   update(dt);
+  updateAudio();
   draw();
 
   requestAnimationFrame(gameLoop);
@@ -2814,6 +2952,7 @@ function setupUI() {
   });
 
   startLevelBtn.addEventListener("click", () => {
+    initAudio();
     levelModal.classList.add("hidden");
     gameState = "playing";
     resetPlayer();
@@ -2900,7 +3039,16 @@ function setupUI() {
 
   soundToggle.addEventListener("change", (e) => {
     settings.sound = e.target.checked;
+    syncMuteUI();
   });
+
+  if (muteBtn) {
+    muteBtn.addEventListener("click", () => {
+      initAudio();
+      settings.sound = !settings.sound;
+      syncMuteUI();
+    });
+  }
 
   difficultySelect.addEventListener("change", (e) => {
     settings.difficulty = e.target.value;
