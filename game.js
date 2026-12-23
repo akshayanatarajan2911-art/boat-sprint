@@ -413,8 +413,8 @@ function spawnHitSplash(x, y) {
   }
 }
 
-function spawnGate() {
-  const y = -110;
+function spawnGate(customY, forcedKind, syncPhase, syncDir) {
+  const y = customY !== undefined ? customY : -110;
   const r = getRiverAtY(y);
   const riverW = Math.max(200, r.right - r.left);
   const baseGapW =
@@ -427,24 +427,28 @@ function spawnGate() {
   const types =
     settings.difficulty === "easy"
       ? ["horizontal", "changingGap"]
-      : ["horizontal", "vertical", "rotating", "changingGap", "timed"];
-  const kind = types[Math.floor(Math.random() * types.length)];
+      : ["horizontal", "fastHorizontal", "vertical", "rotating", "changingGap", "timed"];
+  const kind = forcedKind || types[Math.floor(Math.random() * types.length)];
 
   const minCenter = r.left + baseGapW / 2 + 28;
   const maxCenter = Math.max(minCenter, r.right - baseGapW / 2 - 28);
-  const gapX = minCenter + Math.random() * (maxCenter - minCenter);
-  const moveSpeed =
-    (settings.difficulty === "easy" ? 55 : settings.difficulty === "hard" ? 120 : 85) *
-    (Math.random() < 0.5 ? 1 : -1);
+  const gapX =
+    syncPhase !== undefined
+      ? (minCenter + maxCenter) / 2
+      : minCenter + Math.random() * (maxCenter - minCenter);
+  const baseMoveSpeed =
+    settings.difficulty === "easy" ? 55 : settings.difficulty === "hard" ? 130 : 90;
+  const speedMult = kind === "fastHorizontal" ? 1.85 : 1;
+  const dir = syncDir !== undefined ? syncDir : Math.random() < 0.5 ? 1 : -1;
 
   gates.push({
     y,
     gapX,
     gapW: baseGapW,
     baseGapW,
-    vx: moveSpeed,
-    kind, // "horizontal" | "vertical" | "rotating" | "changingGap" | "timed"
-    phase: Math.random() * Math.PI * 2,
+    vx: baseMoveSpeed * speedMult * dir,
+    kind, // "horizontal" | "fastHorizontal" | "vertical" | "rotating" | "changingGap" | "timed"
+    phase: syncPhase !== undefined ? syncPhase : Math.random() * Math.PI * 2,
     angle: 0,
     isOpen: true,
     timer: 0,
@@ -920,12 +924,20 @@ function updatePlaying(dt) {
     }
   }
 
-  // Spawn & update moving gates
+  // Spawn & update moving gates (including synchronized multiple gates)
   gateSpawnTimer -= dt;
   if (gateSpawnTimer <= 0) {
-    spawnGate();
+    if (settings.difficulty !== "easy" && Math.random() < 0.38) {
+      const syncPhase = Math.random() * Math.PI * 2;
+      const syncDir = Math.random() < 0.5 ? 1 : -1;
+      const comboKind = Math.random() < 0.5 ? "fastHorizontal" : "horizontal";
+      spawnGate(-110, comboKind, syncPhase, syncDir);
+      spawnGate(-265, comboKind, syncPhase, -syncDir);
+    } else {
+      spawnGate();
+    }
     const minGate =
-      settings.difficulty === "hard" ? 2.6 : settings.difficulty === "normal" ? 3.2 : 3.9;
+      settings.difficulty === "hard" ? 2.5 : settings.difficulty === "normal" ? 3.1 : 3.9;
     gateSpawnTimer = minGate + Math.random() * 1.1;
   }
 
@@ -1940,6 +1952,8 @@ function drawGates() {
           ? g.isOpen
             ? "OPEN"
             : "CLOSED"
+          : g.kind === "fastHorizontal"
+          ? "FAST ◄►"
           : g.kind === "vertical"
           ? "VERTICAL"
           : g.kind === "rotating"
