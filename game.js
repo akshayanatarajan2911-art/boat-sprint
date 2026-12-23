@@ -360,15 +360,21 @@ function spawnGate() {
   const y = -110;
   const r = getRiverAtY(y);
   const riverW = Math.max(200, r.right - r.left);
-  const gapW =
+  const baseGapW =
     settings.difficulty === "easy"
       ? Math.min(185, riverW * 0.44)
       : settings.difficulty === "hard"
       ? Math.min(130, riverW * 0.3)
       : Math.min(155, riverW * 0.36);
 
-  const minCenter = r.left + gapW / 2 + 28;
-  const maxCenter = Math.max(minCenter, r.right - gapW / 2 - 28);
+  const types =
+    settings.difficulty === "easy"
+      ? ["horizontal", "changingGap"]
+      : ["horizontal", "vertical", "rotating", "changingGap", "timed"];
+  const kind = types[Math.floor(Math.random() * types.length)];
+
+  const minCenter = r.left + baseGapW / 2 + 28;
+  const maxCenter = Math.max(minCenter, r.right - baseGapW / 2 - 28);
   const gapX = minCenter + Math.random() * (maxCenter - minCenter);
   const moveSpeed =
     (settings.difficulty === "easy" ? 55 : settings.difficulty === "hard" ? 120 : 85) *
@@ -377,8 +383,14 @@ function spawnGate() {
   gates.push({
     y,
     gapX,
-    gapW,
+    gapW: baseGapW,
+    baseGapW,
     vx: moveSpeed,
+    kind, // "horizontal" | "vertical" | "rotating" | "changingGap" | "timed"
+    phase: Math.random() * Math.PI * 2,
+    angle: 0,
+    isOpen: true,
+    timer: 0,
     state: "active", // "active" | "passed" | "hit"
   });
 }
@@ -745,11 +757,36 @@ function updatePlaying(dt) {
 
   for (let i = gates.length - 1; i >= 0; i--) {
     const g = gates[i];
-    g.y += player.speed * dt;
+    g.timer += dt;
+
+    // Vertical speed (vertical gates pulse forward & back as they scroll)
+    const verticalPulse = g.kind === "vertical" ? Math.sin(g.timer * 3.2 + g.phase) * 95 : 0;
+    g.y += (player.speed + verticalPulse) * dt;
+
+    // Rotating gate angle
+    if (g.kind === "rotating") {
+      g.angle = Math.sin(g.timer * 1.8 + g.phase) * 0.24;
+    }
+
+    // Changing gap width
+    if (g.kind === "changingGap") {
+      const pulse = 0.68 + 0.32 * Math.sin(g.timer * 2.4 + g.phase);
+      g.gapW = Math.max(88, g.baseGapW * (0.72 + pulse * 0.55));
+    }
+
+    // Timed gate opening (open 2.2s, closed 1.4s)
+    if (g.kind === "timed") {
+      const cycle = (g.timer + g.phase) % 3.6;
+      g.isOpen = cycle < 2.2;
+    } else {
+      g.isOpen = true;
+    }
 
     // Move opening horizontally inside the curving river
     const r = getRiverAtY(g.y);
-    g.gapX += g.vx * dt;
+    if (g.kind !== "timed") {
+      g.gapX += g.vx * dt;
+    }
     const minCenter = r.left + g.gapW / 2 + 24;
     const maxCenter = Math.max(minCenter, r.right - g.gapW / 2 - 24);
     if (g.gapX < minCenter) {
@@ -766,17 +803,21 @@ function updatePlaying(dt) {
       const gapRight = g.gapX + g.gapW / 2;
       const boatHalfW = 16;
 
-      if (player.x - boatHalfW > gapLeft && player.x + boatHalfW < gapRight) {
+      const insideOpening =
+        g.isOpen && player.x - boatHalfW > gapLeft && player.x + boatHalfW < gapRight;
+
+      if (insideOpening) {
         g.state = "passed";
         gatesPassed += 1;
         score += 100;
         floatingTexts.push({
           x: player.x,
           y: player.y - 46,
-          text: "+100 GATE!",
+          text: g.kind === "timed" ? "+150 TIMED!" : "+100 GATE!",
           color: "#ffe08a",
           life: 1,
         });
+        if (g.kind === "timed") score += 50;
       } else if (hitCooldown <= 0) {
         g.state = "hit";
         hullHealth = Math.max(0, hullHealth - 1);
@@ -787,7 +828,7 @@ function updatePlaying(dt) {
         floatingTexts.push({
           x: player.x,
           y: player.y - 46,
-          text: "GATE HIT!",
+          text: g.isOpen ? "GATE HIT!" : "GATE CLOSED!",
           color: "#ff8fa3",
           life: 1,
         });
@@ -1490,25 +1531,38 @@ function drawGates() {
     const gapRight = Math.min(r.right, g.gapX + g.gapW / 2);
 
     ctx.save();
+    if (g.angle) {
+      ctx.translate(g.gapX, g.y);
+      ctx.rotate(g.angle);
+      ctx.translate(-g.gapX, -g.y);
+    }
 
-    // Dashed opening guide line
-    ctx.strokeStyle =
-      g.state === "passed"
-        ? "rgba(110, 231, 183, 0.75)"
-        : g.state === "hit"
-        ? "rgba(255, 143, 163, 0.75)"
-        : "rgba(255, 224, 138, 0.7)";
-    ctx.lineWidth = 3;
-    ctx.setLineDash([8, 8]);
-    ctx.beginPath();
-    ctx.moveTo(gapLeft, g.y);
-    ctx.lineTo(gapRight, g.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    // Dashed opening guide line (or solid red barrier when timed gate is CLOSED)
+    if (!g.isOpen) {
+      ctx.fillStyle = "rgba(239, 71, 111, 0.85)";
+      ctx.fillRect(gapLeft, g.y - 6, gapRight - gapLeft, 12);
+      ctx.strokeStyle = "#ffe4e6";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(gapLeft, g.y - 6, gapRight - gapLeft, 12);
+    } else {
+      ctx.strokeStyle =
+        g.state === "passed"
+          ? "rgba(110, 231, 183, 0.75)"
+          : g.state === "hit"
+          ? "rgba(255, 143, 163, 0.75)"
+          : "rgba(255, 224, 138, 0.75)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(gapLeft, g.y);
+      ctx.lineTo(gapRight, g.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     // Left & right barrier arms (striped red/white)
     const armH = 12;
-    ctx.fillStyle = "#ef476f";
+    ctx.fillStyle = g.kind === "timed" ? "#f97316" : "#ef476f";
     if (gapLeft > r.left) {
       ctx.fillRect(r.left, g.y - armH / 2, gapLeft - r.left, armH);
       ctx.strokeStyle = "#ffffff";
@@ -1524,9 +1578,13 @@ function drawGates() {
 
     // Glowing gate buoys on either side of the opening
     const buoyColor =
-      g.state === "passed" ? "#34d399" : g.state === "hit" ? "#ef476f" : "#ffd166";
+      g.state === "passed"
+        ? "#34d399"
+        : g.state === "hit" || !g.isOpen
+        ? "#ef476f"
+        : "#ffd166";
     for (const bx of [gapLeft, gapRight]) {
-      ctx.fillStyle = "rgba(255, 224, 138, 0.25)";
+      ctx.fillStyle = !g.isOpen ? "rgba(239, 71, 111, 0.28)" : "rgba(255, 224, 138, 0.25)";
       ctx.beginPath();
       ctx.arc(bx, g.y, 18 + Math.sin(elapsed * 6) * 2, 0, Math.PI * 2);
       ctx.fill();
@@ -1543,6 +1601,29 @@ function drawGates() {
       ctx.beginPath();
       ctx.arc(bx - 3, g.y - 3, 3, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Small tag above special gate openings
+    if (g.kind !== "horizontal") {
+      const tagText =
+        g.kind === "timed"
+          ? g.isOpen
+            ? "OPEN"
+            : "CLOSED"
+          : g.kind === "vertical"
+          ? "VERTICAL"
+          : g.kind === "rotating"
+          ? "ROTATING"
+          : "GAP SHIFT";
+      ctx.fillStyle = "rgba(5, 29, 51, 0.78)";
+      ctx.beginPath();
+      ctx.roundRect(g.gapX - 38, g.y - 30, 76, 16, 8);
+      ctx.fill();
+      ctx.fillStyle = g.kind === "timed" && !g.isOpen ? "#ff8fa3" : "#ffe08a";
+      ctx.font = "bold 9px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tagText, g.gapX, g.y - 22);
     }
 
     ctx.restore();
