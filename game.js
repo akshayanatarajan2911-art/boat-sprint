@@ -271,28 +271,46 @@ function spawnCurrent() {
 function spawnObstacle() {
   const y = -90;
   const r = getRiverAtY(y);
-  const riverW = Math.max(160, r.right - r.left);
   const roll = Math.random();
   let type = "rock";
   let radius = 20;
   let w = 40;
   let h = 40;
+  let vx = 0;
 
-  if (roll < 0.34) {
+  if (roll < 0.2) {
     type = "log";
     w = 78 + Math.random() * 26;
     h = 24;
     radius = 24;
-  } else if (roll < 0.68) {
+  } else if (roll < 0.36) {
     type = "rock";
     radius = 18 + Math.random() * 10;
     w = radius * 2;
     h = radius * 2;
-  } else {
+  } else if (roll < 0.54) {
     type = "barrel";
     radius = 18;
     w = 34;
     h = 40;
+    vx = (Math.random() < 0.5 ? -1 : 1) * (40 + Math.random() * 45);
+  } else if (roll < 0.7) {
+    type = "tire";
+    radius = 21;
+    w = 42;
+    h = 42;
+    vx = (Math.random() - 0.5) * 30;
+  } else if (roll < 0.85) {
+    type = "movingRock";
+    radius = 20 + Math.random() * 6;
+    w = radius * 2;
+    h = radius * 2;
+    vx = (Math.random() < 0.5 ? -1 : 1) * (settings.difficulty === "hard" ? 115 : 80);
+  } else {
+    type = "barrier";
+    w = 104 + Math.random() * 24;
+    h = 18;
+    radius = w * 0.48;
   }
 
   const pad = Math.max(radius, w * 0.5) + 18;
@@ -305,10 +323,18 @@ function spawnObstacle() {
     y,
     w,
     h,
+    vx,
     radius,
     type,
     angle: (Math.random() - 0.5) * 0.5,
-    spin: type === "barrel" ? (Math.random() - 0.5) * 0.6 : (Math.random() - 0.5) * 0.12,
+    spin:
+      type === "barrier"
+        ? (Math.random() < 0.5 ? 1 : -1) * (settings.difficulty === "hard" ? 2.1 : 1.45)
+        : type === "barrel"
+        ? (Math.random() - 0.5) * 0.9
+        : type === "tire"
+        ? (Math.random() - 0.5) * 0.5
+        : (Math.random() - 0.5) * 0.12,
     phase: Math.random() * Math.PI * 2,
     hit: false,
   });
@@ -647,19 +673,41 @@ function updatePlaying(dt) {
 
   for (let i = obstacles.length - 1; i >= 0; i--) {
     const o = obstacles[i];
-    o.y += player.speed * (o.type === "rock" ? 1 : 0.94) * dt;
-    if (o.type !== "rock") {
+    o.y += player.speed * (o.type === "rock" || o.type === "barrier" ? 1 : 0.94) * dt;
+    if (o.type !== "rock" && o.type !== "movingRock") {
       o.angle += o.spin * dt;
+    }
+
+    // Horizontal movement for drifting barrels, floating tires, and moving rocks
+    if (o.vx) {
+      o.x += o.vx * dt;
+      const r = getRiverAtY(o.y);
+      const pad = o.radius + 14;
+      if (o.x < r.left + pad) {
+        o.x = r.left + pad;
+        o.vx = Math.abs(o.vx);
+      } else if (o.x > r.right - pad) {
+        o.x = r.right - pad;
+        o.vx = -Math.abs(o.vx);
+      }
     }
 
     // Collision detection against player boat
     if (!o.hit && hitCooldown <= 0) {
       let collided = false;
       if (o.type === "log") {
-        // Horizontal capsule approximation for floating log
         const dx = Math.abs(player.x - o.x);
         const dy = Math.abs(player.y - o.y);
         collided = dx < o.w * 0.44 + 16 && dy < o.h * 0.5 + 32;
+      } else if (o.type === "barrier") {
+        // Transform player center into the rotating barrier's local space
+        const dx = player.x - o.x;
+        const dy = player.y - o.y;
+        const cos = Math.cos(-o.angle);
+        const sin = Math.sin(-o.angle);
+        const localX = dx * cos - dy * sin;
+        const localY = dx * sin + dy * cos;
+        collided = Math.abs(localX) < o.w * 0.5 + 14 && Math.abs(localY) < o.h * 0.5 + 18;
       } else {
         const dx = player.x - o.x;
         const dy = player.y - o.y;
@@ -1248,10 +1296,13 @@ function drawObstacles() {
       ctx.strokeStyle = "#8b5a2b";
       ctx.lineWidth = 1.2;
       ctx.stroke();
-    } else if (o.type === "rock") {
-      // Water foam ring
-      ctx.strokeStyle = "rgba(224, 247, 255, 0.5)";
-      ctx.lineWidth = 2.5;
+    } else if (o.type === "rock" || o.type === "movingRock") {
+      // Water foam ring (brighter cyan tint for moving rocks)
+      ctx.strokeStyle =
+        o.type === "movingRock"
+          ? "rgba(186, 236, 255, 0.72)"
+          : "rgba(224, 247, 255, 0.5)";
+      ctx.lineWidth = o.type === "movingRock" ? 3 : 2.5;
       ctx.beginPath();
       ctx.arc(0, 0, o.radius + 4 + Math.sin(elapsed * 4 + o.phase) * 1.2, 0, Math.PI * 2);
       ctx.stroke();
@@ -1263,7 +1314,7 @@ function drawObstacles() {
       ctx.fill();
 
       // Jagged rock polygon
-      ctx.fillStyle = "#64748b";
+      ctx.fillStyle = o.type === "movingRock" ? "#475569" : "#64748b";
       ctx.beginPath();
       ctx.moveTo(-o.radius * 0.9, -o.radius * 0.2);
       ctx.lineTo(-o.radius * 0.45, -o.radius * 0.9);
@@ -1276,7 +1327,7 @@ function drawObstacles() {
       ctx.fill();
 
       // Rock highlight facet
-      ctx.fillStyle = "#94a3b8";
+      ctx.fillStyle = o.type === "movingRock" ? "#94a3b8" : "#cbd5e1";
       ctx.beginPath();
       ctx.moveTo(-o.radius * 0.5, -o.radius * 0.2);
       ctx.lineTo(-o.radius * 0.2, -o.radius * 0.7);
@@ -1284,8 +1335,63 @@ function drawObstacles() {
       ctx.lineTo(o.radius * 0.2, 0);
       ctx.closePath();
       ctx.fill();
+    } else if (o.type === "tire") {
+      // Water ripple around floating tire
+      ctx.strokeStyle = "rgba(224, 247, 255, 0.5)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, o.radius + 4, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Dark rubber ring
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.arc(0, 0, o.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Inner hollow water hole
+      ctx.fillStyle = "#0b5e8f";
+      ctx.beginPath();
+      ctx.arc(0, 0, o.radius * 0.46, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(224, 247, 255, 0.4)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    } else if (o.type === "barrier") {
+      // Rotating wooden barrier beam
+      ctx.fillStyle = "rgba(3, 24, 46, 0.35)";
+      ctx.beginPath();
+      ctx.roundRect(-o.w / 2, -o.h / 2 + 5, o.w, o.h, 6);
+      ctx.fill();
+
+      ctx.fillStyle = "#92400e";
+      ctx.beginPath();
+      ctx.roundRect(-o.w / 2, -o.h / 2, o.w, o.h, 6);
+      ctx.fill();
+      ctx.strokeStyle = "#451a03";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Yellow warning stripes on both ends
+      ctx.fillStyle = "#ffd166";
+      ctx.fillRect(-o.w / 2 + 6, -o.h / 2 + 2, 12, o.h - 4);
+      ctx.fillRect(o.w / 2 - 18, -o.h / 2 + 2, 12, o.h - 4);
+
+      // Center pivot buoy
+      ctx.fillStyle = "#ef476f";
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
     } else {
-      // Floating barrel
+      // Drifting barrel
       ctx.strokeStyle = "rgba(224, 247, 255, 0.45)";
       ctx.lineWidth = 2;
       ctx.beginPath();
