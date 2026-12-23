@@ -116,9 +116,14 @@ const playerWake = [];
 const bankDetails = [];
 const currents = [];
 const obstacles = [];
+const gates = [];
 const hitParticles = [];
+const floatingTexts = [];
 let currentSpawnTimer = 1.5;
 let obstacleSpawnTimer = 1.1;
+let gateSpawnTimer = 2.6;
+let gatesPassed = 0;
+let score = 0;
 let activeCurrentLabel = "";
 let hullHealth = 3;
 let maxHullHealth = 3;
@@ -288,6 +293,33 @@ function spawnHitSplash(x, y) {
   }
 }
 
+function spawnGate() {
+  const y = -110;
+  const r = getRiverAtY(y);
+  const riverW = Math.max(200, r.right - r.left);
+  const gapW =
+    settings.difficulty === "easy"
+      ? Math.min(185, riverW * 0.44)
+      : settings.difficulty === "hard"
+      ? Math.min(130, riverW * 0.3)
+      : Math.min(155, riverW * 0.36);
+
+  const minCenter = r.left + gapW / 2 + 28;
+  const maxCenter = Math.max(minCenter, r.right - gapW / 2 - 28);
+  const gapX = minCenter + Math.random() * (maxCenter - minCenter);
+  const moveSpeed =
+    (settings.difficulty === "easy" ? 55 : settings.difficulty === "hard" ? 120 : 85) *
+    (Math.random() < 0.5 ? 1 : -1);
+
+  gates.push({
+    y,
+    gapX,
+    gapW,
+    vx: moveSpeed,
+    state: "active", // "active" | "passed" | "hit"
+  });
+}
+
 function resetPlayer() {
   currentLevel = LEVELS[settings.difficulty] || LEVELS.easy;
   const bounds = getRiverBounds();
@@ -305,9 +337,14 @@ function resetPlayer() {
   playerWake.length = 0;
   currents.length = 0;
   obstacles.length = 0;
+  gates.length = 0;
   hitParticles.length = 0;
+  floatingTexts.length = 0;
   currentSpawnTimer = 1.4;
   obstacleSpawnTimer = 1.2;
+  gateSpawnTimer = 2.4;
+  gatesPassed = 0;
+  score = 0;
   activeCurrentLabel = "";
   hullHealth = maxHullHealth;
   hitCooldown = 0;
@@ -568,6 +605,82 @@ function updatePlaying(dt) {
     if (o.y > height + 90) {
       obstacles.splice(i, 1);
     }
+  }
+
+  // Spawn & update moving gates
+  gateSpawnTimer -= dt;
+  if (gateSpawnTimer <= 0) {
+    spawnGate();
+    const minGate =
+      settings.difficulty === "hard" ? 2.6 : settings.difficulty === "normal" ? 3.2 : 3.9;
+    gateSpawnTimer = minGate + Math.random() * 1.1;
+  }
+
+  for (let i = gates.length - 1; i >= 0; i--) {
+    const g = gates[i];
+    g.y += player.speed * dt;
+
+    // Move opening horizontally inside the curving river
+    const r = getRiverAtY(g.y);
+    g.gapX += g.vx * dt;
+    const minCenter = r.left + g.gapW / 2 + 24;
+    const maxCenter = Math.max(minCenter, r.right - g.gapW / 2 - 24);
+    if (g.gapX < minCenter) {
+      g.gapX = minCenter;
+      g.vx = Math.abs(g.vx);
+    } else if (g.gapX > maxCenter) {
+      g.gapX = maxCenter;
+      g.vx = -Math.abs(g.vx);
+    }
+
+    // Gate collision & pass detection when crossing the boat's Y line
+    if (g.state === "active" && Math.abs(g.y - player.y) < 28) {
+      const gapLeft = g.gapX - g.gapW / 2;
+      const gapRight = g.gapX + g.gapW / 2;
+      const boatHalfW = 16;
+
+      if (player.x - boatHalfW > gapLeft && player.x + boatHalfW < gapRight) {
+        g.state = "passed";
+        gatesPassed += 1;
+        score += 100;
+        floatingTexts.push({
+          x: player.x,
+          y: player.y - 46,
+          text: "+100 GATE!",
+          color: "#ffe08a",
+          life: 1,
+        });
+      } else if (hitCooldown <= 0) {
+        g.state = "hit";
+        hullHealth = Math.max(0, hullHealth - 1);
+        hitCooldown = 1.25;
+        screenShake = 10;
+        player.speed = Math.max(player.minSpeed, player.speed * 0.6);
+        spawnHitSplash(player.x, g.y);
+        floatingTexts.push({
+          x: player.x,
+          y: player.y - 46,
+          text: "GATE HIT!",
+          color: "#ff8fa3",
+          life: 1,
+        });
+        if (hullHealth <= 0) {
+          gameState = "gameover";
+        }
+      }
+    }
+
+    if (g.y > height + 90) {
+      gates.splice(i, 1);
+    }
+  }
+
+  // Update floating feedback texts
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const t = floatingTexts[i];
+    t.y -= 42 * dt;
+    t.life -= dt * 1.1;
+    if (t.life <= 0) floatingTexts.splice(i, 1);
   }
 
   // Update hit splash particles
@@ -1099,6 +1212,86 @@ function drawObstacles() {
   }
 }
 
+function drawGates() {
+  for (const g of gates) {
+    const r = getRiverAtY(g.y);
+    const gapLeft = Math.max(r.left, g.gapX - g.gapW / 2);
+    const gapRight = Math.min(r.right, g.gapX + g.gapW / 2);
+
+    ctx.save();
+
+    // Dashed opening guide line
+    ctx.strokeStyle =
+      g.state === "passed"
+        ? "rgba(110, 231, 183, 0.75)"
+        : g.state === "hit"
+        ? "rgba(255, 143, 163, 0.75)"
+        : "rgba(255, 224, 138, 0.7)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.moveTo(gapLeft, g.y);
+    ctx.lineTo(gapRight, g.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Left & right barrier arms (striped red/white)
+    const armH = 12;
+    ctx.fillStyle = "#ef476f";
+    if (gapLeft > r.left) {
+      ctx.fillRect(r.left, g.y - armH / 2, gapLeft - r.left, armH);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(r.left, g.y - armH / 2, gapLeft - r.left, armH);
+    }
+    if (r.right > gapRight) {
+      ctx.fillRect(gapRight, g.y - armH / 2, r.right - gapRight, armH);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(gapRight, g.y - armH / 2, r.right - gapRight, armH);
+    }
+
+    // Glowing gate buoys on either side of the opening
+    const buoyColor =
+      g.state === "passed" ? "#34d399" : g.state === "hit" ? "#ef476f" : "#ffd166";
+    for (const bx of [gapLeft, gapRight]) {
+      ctx.fillStyle = "rgba(255, 224, 138, 0.25)";
+      ctx.beginPath();
+      ctx.arc(bx, g.y, 18 + Math.sin(elapsed * 6) * 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = buoyColor;
+      ctx.beginPath();
+      ctx.arc(bx, g.y, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#072642";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(bx - 3, g.y - 3, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
+function drawFloatingTexts() {
+  ctx.save();
+  ctx.font = "900 18px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const t of floatingTexts) {
+    ctx.globalAlpha = Math.max(0, t.life);
+    ctx.fillStyle = t.color;
+    ctx.fillText(t.text, t.x, t.y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
 function drawHitParticles() {
   for (const p of hitParticles) {
     ctx.fillStyle = p.color;
@@ -1272,7 +1465,7 @@ function drawPlayingHUD() {
   ctx.fillStyle = "#e0f2fe";
   ctx.font = "600 12px system-ui, sans-serif";
   ctx.fillText(
-    `Distance: ${dist}m / ${currentLevel.targetDistance}m  •  Gates: ${currentLevel.targetGates}`,
+    `Distance: ${dist}m / ${currentLevel.targetDistance}m  •  Gates: ${gatesPassed} / ${currentLevel.targetGates}`,
     width / 2,
     48
   );
@@ -1400,10 +1593,12 @@ function draw() {
     }
     drawRiver();
     drawCurrents();
+    drawGates();
     drawObstacles();
     drawPlayerWake();
     drawPlayerBoat();
     drawHitParticles();
+    drawFloatingTexts();
     ctx.restore();
     drawPlayingHUD();
   }
