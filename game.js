@@ -16,6 +16,8 @@ const completeSubtitle = document.getElementById("completeSubtitle");
 const finalTimeEl = document.getElementById("finalTime");
 const finalGatesEl = document.getElementById("finalGates");
 const finalScoreEl = document.getElementById("finalScore");
+const finalRankEl = document.getElementById("finalRank");
+const finalStarsEl = document.getElementById("finalStars");
 const restartBtn = document.getElementById("restartBtn");
 const nextLevelBtn = document.getElementById("nextLevelBtn");
 const startLevelBtn = document.getElementById("startLevelBtn");
@@ -1610,16 +1612,58 @@ function formatTime(seconds) {
   return `${mins}:${secs.toString().padStart(2, "0")}.${tenths}`;
 }
 
+function spawnFinishCelebration(x, y) {
+  const colors = ["#ffd166", "#34d399", "#38bdf8", "#ef476f", "#ffffff"];
+  for (let i = 0; i < 36; i++) {
+    const a = (Math.PI * 2 * i) / 36 + Math.random() * 0.25;
+    const spd = 90 + Math.random() * 210;
+    hitParticles.push({
+      x,
+      y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd - 40,
+      r: 4 + Math.random() * 5,
+      life: 1.4,
+      color: colors[i % colors.length],
+    });
+  }
+  pickupRings.push({ x, y, r: 20, maxR: 150, color: "#ffd166", life: 1.2 });
+}
+
 function finishLevel() {
   gameState = "complete";
+  spawnFinishCelebration(player.x, player.y);
+
   const hullBonus = hullHealth * 150;
-  const timeBonus = Math.max(0, Math.round(300 - levelTime * 4));
+  const timeBonus = Math.max(0, Math.round(timeRemaining * 12));
   const totalScore = Math.round(score + currentLevel.targetDistance + hullBonus + timeBonus);
+
+  // Performance grade & star rating
+  const gateRatio = gatesPassed / Math.max(1, currentLevel.targetGates);
+  const perfScore =
+    (hullHealth / maxHullHealth) * 0.4 +
+    Math.min(1, gateRatio) * 0.4 +
+    Math.min(1, timeRemaining / Math.max(1, currentLevel.timeLimit)) * 0.2;
+
+  let rank = "C";
+  let stars = "★☆☆";
+  if (perfScore >= 0.85) {
+    rank = "S";
+    stars = "★★★";
+  } else if (perfScore >= 0.65) {
+    rank = "A";
+    stars = "★★★";
+  } else if (perfScore >= 0.45) {
+    rank = "B";
+    stars = "★★☆";
+  }
 
   completeSubtitle.textContent = `${currentLevel.name} cleared!`;
   finalTimeEl.textContent = formatTime(levelTime);
   finalGatesEl.textContent = `${gatesPassed} / ${currentLevel.targetGates}`;
   finalScoreEl.textContent = totalScore.toLocaleString();
+  if (finalRankEl) finalRankEl.textContent = rank;
+  if (finalStarsEl) finalStarsEl.textContent = stars;
 
   const order = ["easy", "normal", "hard"];
   const idx = order.indexOf(settings.difficulty);
