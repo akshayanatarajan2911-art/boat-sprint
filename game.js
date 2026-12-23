@@ -35,6 +35,7 @@ const LEVELS = {
     waveAlpha: 0.12,
     targetDistance: 500,
     targetGates: 5,
+    timeLimit: 55,
     colors: ["#0d6e8a", "#179bb8", "#2ec4d6"],
     bandColor: "rgba(167, 243, 208, 0.18)",
   },
@@ -48,6 +49,7 @@ const LEVELS = {
     waveAlpha: 0.16,
     targetDistance: 800,
     targetGates: 8,
+    timeLimit: 60,
     colors: ["#074b73", "#0d7db8", "#19a1d4"],
     bandColor: "rgba(56, 189, 248, 0.18)",
   },
@@ -61,6 +63,7 @@ const LEVELS = {
     waveAlpha: 0.2,
     targetDistance: 1200,
     targetGates: 12,
+    timeLimit: 70,
     colors: ["#053352", "#0b5e8f", "#1480b5"],
     bandColor: "rgba(186, 230, 253, 0.2)",
   },
@@ -152,6 +155,8 @@ let gateSpawnTimer = 2.6;
 let gatesPassed = 0;
 let score = 0;
 let levelTime = 0;
+let timeRemaining = 55;
+let gameOverReason = "HULL DAMAGED!";
 let finishLineY = null;
 let activeCurrentLabel = "";
 let hullHealth = 3;
@@ -169,16 +174,22 @@ function getRiverBounds() {
   };
 }
 
-// Organic winding river boundary at a given screen Y
+// Organic winding river boundary at a given screen Y, with occasional narrow passages
 function getRiverAtY(y) {
   const bounds = getRiverBounds();
   const swayAmp = Math.min(42, bounds.bankWidth * 0.42) * currentLevel.swayScale;
   const offset =
     Math.sin((y - player.waterScroll) * 0.0028) * swayAmp +
     Math.cos((y - player.waterScroll) * 0.0014) * (swayAmp * 0.45);
+
+  // Smoothly pinch the river inward periodically to create narrow passages
+  const pinchWave = Math.max(0, Math.sin((y - player.waterScroll) * 0.0011 - 0.8));
+  const maxPinch = settings.difficulty === "easy" ? 22 : Math.min(72, width * 0.075);
+  const pinch = Math.pow(pinchWave, 2) * maxPinch;
+
   return {
-    left: bounds.left + offset,
-    right: bounds.right + offset,
+    left: bounds.left + offset + pinch,
+    right: bounds.right + offset - pinch,
     bankWidth: bounds.bankWidth,
   };
 }
@@ -421,6 +432,8 @@ function resetPlayer() {
   gatesPassed = 0;
   score = 0;
   levelTime = 0;
+  timeRemaining = currentLevel.timeLimit || 60;
+  gameOverReason = "HULL DAMAGED!";
   finishLineY = null;
   activeCurrentLabel = "";
   hullHealth = maxHullHealth;
@@ -515,8 +528,12 @@ function updatePlaying(dt) {
     player.boostEnergy = Math.min(100, player.boostEnergy + 16 * dt);
   }
 
-  let targetSpeed = player.baseSpeed;
-  if (keys.up) targetSpeed = player.maxSpeed;
+  // Gradual difficulty ramp as the player progresses toward the finish line
+  const progress = Math.min(1, distanceTraveled / Math.max(1, currentLevel.targetDistance));
+  const rampSpeed = progress * 55;
+
+  let targetSpeed = player.baseSpeed + rampSpeed;
+  if (keys.up) targetSpeed = player.maxSpeed + rampSpeed;
   else if (keys.down) targetSpeed = player.minSpeed;
   if (player.isBoosting) targetSpeed += player.boostBonus;
 
@@ -586,6 +603,13 @@ function updatePlaying(dt) {
   player.waterScroll += player.speed * dt;
   distanceTraveled += (player.speed * dt) / 14;
   levelTime += dt;
+  timeRemaining = Math.max(0, timeRemaining - dt);
+
+  if (timeRemaining <= 0 && finishLineY === null) {
+    gameOverReason = "TIME'S UP!";
+    gameState = "gameover";
+    return;
+  }
 
   // Spawn finish line once target distance is reached
   if (finishLineY === null && distanceTraveled >= currentLevel.targetDistance) {
@@ -674,13 +698,17 @@ function updatePlaying(dt) {
   if (hitCooldown > 0) hitCooldown = Math.max(0, hitCooldown - dt);
   if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 28);
 
-  // Spawn & update obstacles (floating logs, small rocks, floating barrels)
+  // Spawn & update obstacles (multiple obstacle combinations as difficulty ramps up)
   obstacleSpawnTimer -= dt;
   if (obstacleSpawnTimer <= 0) {
     spawnObstacle();
-    const minObs =
+    if (progress > 0.35 && Math.random() < (settings.difficulty === "easy" ? 0.25 : 0.5)) {
+      spawnObstacle();
+    }
+    const baseMinObs =
       settings.difficulty === "hard" ? 0.85 : settings.difficulty === "normal" ? 1.25 : 1.75;
-    obstacleSpawnTimer = minObs + Math.random() * 0.7;
+    const minObs = Math.max(0.55, baseMinObs - progress * 0.35);
+    obstacleSpawnTimer = minObs + Math.random() * 0.55;
   }
 
   for (let i = obstacles.length - 1; i >= 0; i--) {
@@ -1816,24 +1844,34 @@ function drawPlayingHUD() {
 
   ctx.fillStyle = "#e0f2fe";
   ctx.font = "600 12px system-ui, sans-serif";
+  const timerColor = timeRemaining <= 10 ? "#ff8fa3" : "#6ee7b7";
   ctx.fillText(
-    `Distance: ${dist}m / ${currentLevel.targetDistance}m  •  Gates: ${gatesPassed} / ${currentLevel.targetGates}`,
+    `${dist}m / ${currentLevel.targetDistance}m  •  Gates: ${gatesPassed}/${currentLevel.targetGates}`,
     width / 2,
-    48
+    46
   );
+
+  // Countdown timer pill right below the objective pill
+  ctx.fillStyle = "rgba(5, 29, 51, 0.72)";
+  ctx.beginPath();
+  ctx.roundRect(width / 2 - 58, 62, 116, 22, 999);
+  ctx.fill();
+  ctx.fillStyle = timerColor;
+  ctx.font = "bold 11px system-ui, sans-serif";
+  ctx.fillText(`TIME: ${timeRemaining.toFixed(1)}s`, width / 2, 76);
 
   // Active current indicator badge when riding a current
   if (activeCurrentLabel) {
     ctx.fillStyle = "rgba(6, 78, 59, 0.85)";
     ctx.beginPath();
-    ctx.roundRect(width / 2 - 105, 66, 210, 26, 999);
+    ctx.roundRect(width / 2 - 105, 88, 210, 24, 999);
     ctx.fill();
     ctx.strokeStyle = "rgba(110, 231, 183, 0.7)";
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = "#ecfdf5";
     ctx.font = "bold 11px system-ui, sans-serif";
-    ctx.fillText(activeCurrentLabel, width / 2, 83);
+    ctx.fillText(activeCurrentLabel, width / 2, 103);
   }
   ctx.restore();
 
@@ -1914,7 +1952,7 @@ function drawPlayingHUD() {
     ctx.font = "900 46px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("HULL DAMAGED!", width / 2, height / 2 - 22);
+    ctx.fillText(gameOverReason, width / 2, height / 2 - 22);
     ctx.fillStyle = "#e0f2fe";
     ctx.font = "600 17px system-ui, sans-serif";
     ctx.fillText(
